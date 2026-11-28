@@ -120,6 +120,7 @@ class BattleEngine {
         // Keyboard hotkeys
         window.addEventListener('keydown', (e) => {
             if (!this.isPlaying || !this.currentQ) return;
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
             // Player 1 Hotkeys: 1, 2, 3, 4 or A, B, C, D
