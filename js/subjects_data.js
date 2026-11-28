@@ -54,7 +54,7 @@ window.DEFAULT_SUBJECTS_METADATA = {
         themeColor: '#38bdf8',
         accentGradient: 'from-sky-500 to-indigo-600',
         badgeClass: 'border-sky-500/40 bg-sky-950/60 text-sky-300',
-        description: 'Bộ 2.140 câu hỏi ôn tập chuyên sâu Chứng chỉ An ninh mạng Google (Google Cybersecurity Certificate) gồm 9 khóa học: Nền tảng, Quản trị rủi ro, Bảo vệ mạng, Linux & SQL, Tài sản & Lỗ hổng, SIEM & Phát hiện, Python tự động hóa, Phỏng vấn & Nghề nghiệp.',
+        description: 'Bộ 2.520 câu hỏi tình huống thực chiến Chứng chỉ An ninh mạng Google (Google Cybersecurity Certificate) gồm 9 khóa học: Nền tảng, Quản trị rủi ro, Bảo vệ mạng, Linux & SQL, Tài sản & Lỗ hổng, SIEM & Phát hiện, Python tự động hóa, Phỏng vấn & Nghề nghiệp.',
         chapters: [
             { id: 1, name: 'Course 1: Foundations of Cybersecurity' },
             { id: 2, name: 'Course 2: Play It Safe: Manage Security Risks' },
@@ -7742,7 +7742,7 @@ class SubjectsManager {
     }
 
     init() {
-        const DATA_VERSION = '2026.11.27.gcyber_v1';
+        const DATA_VERSION = '2026.11.28.gcyber_2520_v1';
         const savedVersion = localStorage.getItem('netlab_data_version');
         const forceRefresh = (savedVersion !== DATA_VERSION);
 
@@ -7800,8 +7800,9 @@ class SubjectsManager {
             this.saveQuestions();
         }
 
-        // Ensure Google Cybersecurity Cert questions are populated from window.GOOGLE_CYBERSECURITY_DATA
-        if ((!this.questionsMap.gcyber || this.questionsMap.gcyber.length === 0) && window.GOOGLE_CYBERSECURITY_DATA && window.GOOGLE_CYBERSECURITY_DATA.length > 0) {
+        // Ensure Google Cybersecurity Cert questions are always synced with window.GOOGLE_CYBERSECURITY_DATA
+        if (window.GOOGLE_CYBERSECURITY_DATA && window.GOOGLE_CYBERSECURITY_DATA.length > 0 &&
+            (!this.questionsMap.gcyber || this.questionsMap.gcyber.length < window.GOOGLE_CYBERSECURITY_DATA.length)) {
             this.questionsMap.gcyber = window.GOOGLE_CYBERSECURITY_DATA;
         }
 
