@@ -16,6 +16,7 @@ class QuizEngine {
         this.endTime = null;
         this.isFinished = false;
         this.sessionSeenIds = new Set();
+        this.shortcutsEnabled = localStorage.getItem('netlab_shortcuts_enabled') !== 'false';
 
         this.initDOM();
     }
@@ -228,21 +229,121 @@ class QuizEngine {
             });
         }
 
-        // Keyboard navigation (ArrowLeft, ArrowRight, Enter, Space, A/B/C/D, 1-6, F)
+        // WCAG 2.1.4 Shortcut Toggle & Help Modal + Quick Copy Question
+        const toggleShortcutsBtn = document.getElementById('toggle-shortcuts-btn');
+        const updateShortcutsUI = () => {
+            if (!toggleShortcutsBtn) return;
+            toggleShortcutsBtn.textContent = this.shortcutsEnabled ? '⌨️ Phím tắt: Bật' : '⌨️ Phím tắt: Tắt';
+            toggleShortcutsBtn.className = this.shortcutsEnabled
+                ? 'px-2 py-0.5 rounded-lg bg-cyan-950/70 text-cyan-300 border border-cyan-800/70 hover:bg-cyan-900/70 font-semibold transition'
+                : 'px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 hover:text-slate-200 font-semibold transition';
+        };
+        updateShortcutsUI();
+
+        if (toggleShortcutsBtn) {
+            toggleShortcutsBtn.addEventListener('click', () => {
+                this.shortcutsEnabled = !this.shortcutsEnabled;
+                try { localStorage.setItem('netlab_shortcuts_enabled', String(this.shortcutsEnabled)); } catch (e) {}
+                updateShortcutsUI();
+            });
+        }
+
+        const shortcutsModal = document.getElementById('shortcuts-modal');
+        const shortcutsHelpBtn = document.getElementById('shortcuts-help-btn');
+        const closeShortcutsModal = document.getElementById('close-shortcuts-modal');
+        if (shortcutsHelpBtn && shortcutsModal) {
+            shortcutsHelpBtn.addEventListener('click', () => shortcutsModal.classList.remove('hidden'));
+        }
+        if (closeShortcutsModal && shortcutsModal) {
+            closeShortcutsModal.addEventListener('click', () => shortcutsModal.classList.add('hidden'));
+        }
+        if (shortcutsModal) {
+            shortcutsModal.addEventListener('click', (e) => {
+                if (e.target === shortcutsModal) shortcutsModal.classList.add('hidden');
+            });
+        }
+
+        const copyQBtn = document.getElementById('copy-q-btn');
+        if (copyQBtn) {
+            copyQBtn.addEventListener('click', async () => {
+                const q = this.currentQuestions[this.currentIndex];
+                if (!q) return;
+                const text = [q.question, ...(q.options || [])].join('\n');
+                try {
+                    await navigator.clipboard.writeText(text);
+                    copyQBtn.innerHTML = '<span>✓</span><span class="hidden sm:inline text-emerald-300">Đã copy</span>';
+                    setTimeout(() => {
+                        copyQBtn.innerHTML = '<span>📋</span><span class="hidden sm:inline">Copy</span>';
+                    }, 1500);
+                } catch (err) {}
+            });
+        }
+
+        // Keyboard navigation (WCAG 2.1.4 compliant: never intercepts Ctrl/Cmd/Alt or text selection)
         window.addEventListener('keydown', (e) => {
             // Only active when quiz view is open and not finished
             if (!this.elements.quizView || this.elements.quizView.classList.contains('hidden') || this.isFinished) return;
-            
+
+            // CRITICAL: Never intercept browser/OS modifier shortcuts (Ctrl+C, Cmd+C, Ctrl+A, Ctrl+F, Ctrl+R, etc.)
+            if (e.ctrlKey || e.metaKey || e.altKey) return;
+
             // Ignore if typing inside input, textarea, select, or contenteditable
             const tag = e.target && e.target.tagName ? e.target.tagName.toLowerCase() : '';
             if (tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable)) return;
 
-            // Ignore if any modal is open
+            // Escape closes shortcuts modal or mobile rightbar safely
+            if (e.key === 'Escape') {
+                if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+                    shortcutsModal.classList.add('hidden');
+                    return;
+                }
+                if (this.closeMobileDrawer && this.elements.paletteDrawer?.classList.contains('mobile-open')) {
+                    this.closeMobileDrawer();
+                    return;
+                }
+            }
+
+            // Ignore if any other modal is open
             const hasOpenModal = document.querySelector('.modal:not(.hidden), [id$="-modal"]:not(.hidden)');
             if (hasOpenModal) return;
 
-            // 1. Next question: ArrowRight, Enter, Space, or 'n'
-            if (e.key === 'ArrowRight' || (!e.shiftKey && (e.key === 'Enter' || e.key === ' ' || e.code === 'Space')) || e.key === 'n' || e.key === 'N') {
+            // Open shortcuts cheatsheet with '?'
+            if (e.key === '?') {
+                e.preventDefault();
+                if (shortcutsModal) shortcutsModal.classList.toggle('hidden');
+                return;
+            }
+
+            // Let focused buttons/links handle Space & Enter natively
+            if ((e.key === 'Enter' || e.key === ' ' || e.code === 'Space') && (tag === 'button' || tag === 'a')) return;
+
+            // Arrow keys always work even if single-key character shortcuts are toggled off
+            if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                if (this.currentIndex < this.currentQuestions.length - 1) {
+                    if (window.soundManager) window.soundManager.playClick();
+                    this.goToQuestion(this.currentIndex + 1);
+                }
+                return;
+            }
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                if (this.currentIndex > 0) {
+                    if (window.soundManager) window.soundManager.playClick();
+                    this.goToQuestion(this.currentIndex - 1);
+                }
+                return;
+            }
+
+            // Respect WCAG 2.1.4 single-character shortcut toggle
+            if (!this.shortcutsEnabled) return;
+
+            // Text-selection guard: if user highlighted text to read/copy, don't hijack printable keys
+            const selectedText = window.getSelection ? window.getSelection().toString().trim() : '';
+            if (selectedText.length > 0) return;
+
+            // 1. Next question: Enter, Space, or 'n'
+            if ((!e.shiftKey && (e.key === 'Enter' || e.key === ' ' || e.code === 'Space')) || e.key === 'n' || e.key === 'N') {
                 e.preventDefault();
                 if (this.currentIndex < this.currentQuestions.length - 1) {
                     if (window.soundManager) window.soundManager.playClick();
@@ -251,8 +352,8 @@ class QuizEngine {
                 return;
             }
 
-            // 2. Previous question: ArrowLeft, Shift+Enter, Shift+Space, or 'p'
-            if (e.key === 'ArrowLeft' || (e.shiftKey && (e.key === 'Enter' || e.key === ' ' || e.code === 'Space')) || e.key === 'p' || e.key === 'P') {
+            // 2. Previous question: Shift+Enter, Shift+Space, or 'p'
+            if ((e.shiftKey && (e.key === 'Enter' || e.key === ' ' || e.code === 'Space')) || e.key === 'p' || e.key === 'P') {
                 e.preventDefault();
                 if (this.currentIndex > 0) {
                     if (window.soundManager) window.soundManager.playClick();
@@ -269,7 +370,14 @@ class QuizEngine {
                 return;
             }
 
-            // 4. Select Option by number: 1, 2, 3, 4, 5, 6
+            // 4. Toggle Question Map Rightbar: 'm' or 'M'
+            if (e.key === 'm' || e.key === 'M') {
+                e.preventDefault();
+                if (mobilePaletteToggleBtn) mobilePaletteToggleBtn.click();
+                return;
+            }
+
+            // 5. Select Option by number: 1..6
             if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
                 e.preventDefault();
                 const optIdx = parseInt(e.key) - 1;
@@ -277,7 +385,7 @@ class QuizEngine {
                 return;
             }
 
-            // 5. Select Option by letter: A, B, C, D, E, F
+            // 6. Select Option by letter: A..F
             if (['a', 'b', 'c', 'd', 'e', 'f', 'A', 'B', 'C', 'D', 'E', 'F'].includes(e.key)) {
                 e.preventDefault();
                 const letter = e.key.toUpperCase();
