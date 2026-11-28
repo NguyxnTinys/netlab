@@ -15,6 +15,7 @@ class QuizEngine {
         this.startTime = null;
         this.endTime = null;
         this.isFinished = false;
+        this.sessionSeenIds = new Set();
 
         this.initDOM();
     }
@@ -34,6 +35,9 @@ class QuizEngine {
             timeSelect: document.getElementById('filter-time'),
             shuffleQCheckbox: document.getElementById('shuffle-questions'),
             shuffleOptCheckbox: document.getElementById('shuffle-options'),
+            prioritizeUnseenCheckbox: document.getElementById('prioritize-unseen'),
+            memoryBadge: document.getElementById('memory-progress-badge'),
+            resetMemoryBtn: document.getElementById('reset-memory-btn'),
             startBtn: document.getElementById('start-quiz-btn'),
             availCountBadge: document.getElementById('available-count-badge'),
 
@@ -99,6 +103,13 @@ class QuizEngine {
             window.soundManager.playClick();
             this.startQuiz();
         });
+
+        if (this.elements.resetMemoryBtn) {
+            this.elements.resetMemoryBtn.addEventListener('click', () => {
+                window.soundManager.playClick();
+                this.resetSubjectMemory();
+            });
+        }
 
         this.elements.prevBtn.addEventListener('click', () => {
             window.soundManager.playClick();
@@ -323,10 +334,115 @@ class QuizEngine {
         }
     }
 
+    getMemoryKey() {
+        const subId = window.subjectsManager ? window.subjectsManager.getActiveSubjectId() : 'mmt';
+        const user = (window.authManager && window.authManager.getCurrentUser()) ? window.authManager.getCurrentUser().username : 'guest';
+        return `netlab_q_memory_${user}_${subId}`;
+    }
+
+    loadMemory() {
+        try {
+            const raw = localStorage.getItem(this.getMemoryKey());
+            return raw ? JSON.parse(raw) : {};
+        } catch (e) {
+            return {};
+        }
+    }
+
+    saveMemory(mem) {
+        try {
+            localStorage.setItem(this.getMemoryKey(), JSON.stringify(mem));
+        } catch (e) {
+            // Ignore quota errors gracefully
+        }
+    }
+
+    recordSeenQuestion(qId) {
+        if (!qId || this.sessionSeenIds.has(qId)) return;
+        this.sessionSeenIds.add(qId);
+        const mem = this.loadMemory();
+        const prev = mem[qId] || { seen: 0, wrong: 0, lastSeen: 0 };
+        mem[qId] = {
+            seen: (prev.seen || 0) + 1,
+            wrong: prev.wrong || 0,
+            lastSeen: Date.now()
+        };
+        this.saveMemory(mem);
+    }
+
+    recordQuestionResult(qId, isCorrect) {
+        if (!qId) return;
+        const mem = this.loadMemory();
+        const prev = mem[qId] || { seen: 1, wrong: 0, lastSeen: Date.now() };
+        mem[qId] = {
+            seen: Math.max(1, prev.seen || 1),
+            wrong: isCorrect ? 0 : (prev.wrong || 0) + 1,
+            lastSeen: Date.now()
+        };
+        this.saveMemory(mem);
+    }
+
+    resetSubjectMemory() {
+        const sub = window.subjectsManager ? window.subjectsManager.getActiveSubject() : null;
+        const subName = sub ? sub.name : 'môn hiện tại';
+        if (!confirm(`Đặt lại lịch sử câu hỏi đã gặp cho "${subName}"? Hệ thống sẽ coi tất cả câu hỏi là chưa gặp.`)) {
+            return;
+        }
+        try {
+            localStorage.removeItem(this.getMemoryKey());
+        } catch (e) {}
+        this.updateAvailableCount();
+    }
+
+    shuffleArray(arr) {
+        const a = [...arr];
+        for (let i = a.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [a[i], a[j]] = [a[j], a[i]];
+        }
+        return a;
+    }
+
+    selectQuestionsWithPriority(filtered, count, shouldShuffle) {
+        const mem = this.loadMemory();
+        const unseen = [];
+        const wrongBefore = [];
+        const mastered = [];
+
+        filtered.forEach(q => {
+            const rec = mem[q.id];
+            if (!rec || !rec.seen) {
+                unseen.push(q);
+            } else if (rec.wrong > 0) {
+                wrongBefore.push(q);
+            } else {
+                mastered.push(q);
+            }
+        });
+
+        const tier1 = shouldShuffle ? this.shuffleArray(unseen) : unseen;
+        const tier2 = shouldShuffle
+            ? this.shuffleArray(wrongBefore).sort((a, b) => (mem[b.id].wrong || 0) - (mem[a.id].wrong || 0))
+            : wrongBefore;
+        const tier3 = (shouldShuffle ? this.shuffleArray(mastered) : [...mastered])
+            .sort((a, b) => (mem[a.id].seen || 0) - (mem[b.id].seen || 0));
+
+        return [...tier1, ...tier2, ...tier3].slice(0, count);
+    }
+
     updateAvailableCount() {
         const filtered = this.getFilteredQuestions();
         if (this.elements.availCountBadge) {
             this.elements.availCountBadge.textContent = `${filtered.length} câu phù hợp`;
+        }
+        if (this.elements.memoryBadge) {
+            const mem = this.loadMemory();
+            const seenCount = filtered.filter(q => mem[q.id] && mem[q.id].seen > 0).length;
+            this.elements.memoryBadge.textContent = `🧠 Đã gặp: ${seenCount} / ${filtered.length}`;
+            if (this.elements.resetMemoryBtn) {
+                const totalSeen = Object.keys(mem).length;
+                this.elements.resetMemoryBtn.classList.toggle('hidden', totalSeen === 0);
+            }
         }
     }
 
@@ -381,12 +497,15 @@ class QuizEngine {
         }
         this.mode = selectedMode;
 
-        // Shuffle questions
-        let selected = [...filtered];
-        if (this.elements.shuffleQCheckbox.checked) {
-            selected.sort(() => Math.random() - 0.5);
+        // Select questions (with smart memory priority if enabled)
+        const shouldShuffleQ = this.elements.shuffleQCheckbox.checked;
+        const usePriority = !this.elements.prioritizeUnseenCheckbox || this.elements.prioritizeUnseenCheckbox.checked;
+        let selected;
+        if (usePriority) {
+            selected = this.selectQuestionsWithPriority(filtered, count, shouldShuffleQ);
+        } else {
+            selected = shouldShuffleQ ? this.shuffleArray(filtered).slice(0, count) : filtered.slice(0, count);
         }
-        selected = selected.slice(0, count);
 
         // Process options shuffle if checked
         const shuffleOpts = this.elements.shuffleOptCheckbox.checked;
@@ -408,6 +527,7 @@ class QuizEngine {
 
         this.userAnswers = {};
         this.flagged = new Set();
+        this.sessionSeenIds = new Set();
         this.currentIndex = 0;
         this.isFinished = false;
         this.startTime = Date.now();
@@ -450,6 +570,9 @@ class QuizEngine {
     renderCurrentQuestion() {
         const q = this.currentQuestions[this.currentIndex];
         if (!q) return;
+
+        // Record this question in memory so future sessions prioritize unseen questions
+        this.recordSeenQuestion(q.id);
 
         // Progress
         const total = this.currentQuestions.length;
@@ -585,6 +708,7 @@ class QuizEngine {
             this.userAnswers[q.id] = curr;
             const isCorrect = q.correctAnswers[0] === letter;
             if (this.mode === 'practice') {
+                this.recordQuestionResult(q.id, isCorrect);
                 if (isCorrect) window.soundManager.playCorrect();
                 else window.soundManager.playWrong();
                 this.showExplanation(q);
@@ -859,6 +983,9 @@ class QuizEngine {
             chapterStats[q.chapterId].total++;
 
             const isCorrect = this.checkQuestionAnswer(q);
+            if (this.userAnswers[q.id] && this.userAnswers[q.id].length > 0) {
+                this.recordQuestionResult(q.id, isCorrect);
+            }
             if (isCorrect) {
                 correctCount++;
                 totalScore += q.score;
@@ -1054,6 +1181,7 @@ class QuizEngine {
 
         this.userAnswers = {};
         this.flagged = new Set();
+        this.sessionSeenIds = new Set();
         this.currentIndex = 0;
         this.isFinished = false;
         this.startTime = Date.now();
