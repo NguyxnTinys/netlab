@@ -1,0 +1,27 @@
+Dec  9 10:00:01 hr-portal CRON[5100]: pam_unix(cron:session): session opened for user www-data(uid=33) by (uid=0)
+Dec  9 10:00:03 hr-portal CRON[5100]: pam_unix(cron:session): session closed for user www-data
+Dec  9 10:01:05 hr-portal sshd[5011]: Accepted publickey for hrops from 10.20.1.15 port 61022 ssh2: RSA SHA256:Z0n1b8YQe2Zp4lLqk9U8y5r3tW6vC2xA1sD7fG4hJkM
+Dec  9 10:01:05 hr-portal sshd[5011]: pam_unix(sshd:session): session opened for user hrops(uid=1000) by (uid=0)
+Dec  9 10:02:30 hr-portal sudo: hrops : TTY=pts/0 ; PWD=/home/hrops ; USER=root ; COMMAND=/usr/bin/systemctl restart nginx
+Dec  9 10:02:30 hr-portal sudo: pam_unix(sudo:session): session opened for user root(uid=0) by hrops(uid=1000)
+Dec  9 10:13:28 hr-portal sshd[5230]: Failed password for root from 91.240.118.172 port 50214 ssh2
+Dec  9 10:13:47 hr-portal sshd[5233]: Failed password for hrops from 91.240.118.172 port 50229 ssh2
+Dec  9 10:14:08 hr-portal sshd[5240]: Accepted password for backup from 91.240.118.172 port 50241 ssh2
+Dec  9 10:14:08 hr-portal sshd[5240]: pam_unix(sshd:session): session opened for user backup(uid=1002) by (uid=0)
+Dec  9 10:14:33 hr-portal sudo: backup : TTY=pts/2 ; PWD=/home/backup ; USER=root ; COMMAND=list
+Dec  9 10:14:59 hr-portal sudo: backup : TTY=pts/2 ; PWD=/home/backup ; USER=root ; COMMAND=/usr/bin/vim -c :!/bin/bash
+Dec  9 10:14:59 hr-portal sudo: pam_unix(sudo:session): session opened for user root(uid=0) by backup(uid=1002)
+Dec  9 10:15:01 hr-portal CRON[5115]: pam_unix(cron:session): session opened for user www-data(uid=33) by (uid=0)
+Dec  9 10:15:03 hr-portal CRON[5115]: pam_unix(cron:session): session closed for user www-data
+Dec  9 10:15:43 hr-portal useradd[5301]: new group: name=svc-monitor, GID=1006
+Dec  9 10:15:43 hr-portal useradd[5301]: new user: name=svc-monitor, UID=1006, GID=1006, home=/home/svc-monitor, shell=/bin/bash, from=/dev/pts/2
+Dec  9 10:15:52 hr-portal usermod[5307]: add 'svc-monitor' to group 'sudo'
+Dec  9 10:15:52 hr-portal usermod[5307]: add 'svc-monitor' to shadow group 'sudo'
+Dec  9 10:16:14 hr-portal crontab[5320]: (root) REPLACE (root)
+Dec  9 10:16:53 hr-portal sshd[5240]: pam_unix(sshd:session): session closed for user backup
+Dec  9 10:30:01 hr-portal CRON[5130]: pam_unix(cron:session): session opened for user www-data(uid=33) by (uid=0)
+Dec  9 10:30:03 hr-portal CRON[5130]: pam_unix(cron:session): session closed for user www-data
+Dec  9 10:38:12 hr-portal sshd[5512]: Accepted publickey for svc-monitor from 91.240.118.172 port 50911 ssh2: ED25519 SHA256:hK2m9pQ1xV7cN3bR8tY5uW0eZ6aS4dF2gJ1kL9oP3iU
+Dec  9 10:38:12 hr-portal sshd[5512]: pam_unix(sshd:session): session opened for user svc-monitor(uid=1006) by (uid=0)
+Dec  9 10:45:01 hr-portal CRON[5145]: pam_unix(cron:session): session opened for user www-data(uid=33) by (uid=0)
+Dec  9 10:45:03 hr-portal CRON[5145]: pam_unix(cron:session): session closed for user www-data

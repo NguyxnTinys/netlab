@@ -203,7 +203,7 @@ class AuthManager {
                 passwordHash: passwordHash,
                 joinedAt: '2026-01-01',
                 isApproved: true,
-                allowedSections: ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-bank', 'tab-flashcard'],
+                allowedSections: ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'],
                 allowedSubjects: ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo']
             };
             this.users.unshift(nvtAdmin);
@@ -216,7 +216,7 @@ class AuthManager {
                 nvtAdmin.passwordHash = await hashUserPassword('nvt5405@123', salt);
                 nvtAdmin.role = 'admin';
                 nvtAdmin.isApproved = true;
-                nvtAdmin.allowedSections = ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-bank', 'tab-flashcard'];
+                nvtAdmin.allowedSections = ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'];
                 nvtAdmin.allowedSubjects = ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo'];
                 changed = true;
             }
@@ -237,7 +237,7 @@ class AuthManager {
                 passwordHash: passwordHash,
                 joinedAt: '2026-01-01',
                 isApproved: true,
-                allowedSections: ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-bank', 'tab-flashcard'],
+                allowedSections: ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'],
                 allowedSubjects: ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo']
             };
             this.users.push(adminUser);
@@ -250,7 +250,7 @@ class AuthManager {
                 adminUser.passwordHash = await hashUserPassword('123', salt);
                 adminUser.role = 'admin';
                 adminUser.isApproved = true;
-                adminUser.allowedSections = ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-bank', 'tab-flashcard'];
+                adminUser.allowedSections = ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'];
                 adminUser.allowedSubjects = ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo'];
                 changed = true;
             }
@@ -630,6 +630,7 @@ class AuthManager {
             'tab-game': document.getElementById('section-game'),
             'tab-battle': document.getElementById('section-battle'),
             'tab-ctf': document.getElementById('section-ctf'),
+        'tab-vcs': document.getElementById('section-vcs'),
             'tab-bank': document.getElementById('section-bank'),
             'tab-flashcard': document.getElementById('section-flashcard')
         };

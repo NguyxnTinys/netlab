@@ -1194,6 +1194,7 @@ class AdminDashboard {
             { id: 'tab-game', name: '🎮 Cyber Runner' },
             { id: 'tab-battle', name: '⚔️ Đấu Trường 1v1' },
             { id: 'tab-ctf', name: '🚩 Thử Thách CTF' },
+            { id: 'tab-vcs', name: '🛡️ Thi thử VCS' },
             { id: 'tab-bank', name: '📚 Ngân Hàng Câu' },
             { id: 'tab-flashcard', name: '⚡ Flashcards' }
         ];
