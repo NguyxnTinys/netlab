@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import pr_s1, pr_s2, pr_s3, pr_s4, pr_s5  # noqa: E402
+import practice_figs  # noqa: E402
 
 STAGES = {
     1: ('Chặng 1 – Nền tảng mạng chuẩn CCNA', 'OSI, switching/VLAN/STP, subnet/VLSM, định tuyến OSPF/BGP, TCP/UDP/ICMP, DHCP/DNS/NAT, ACL & bảo mật L2'),
@@ -26,6 +27,7 @@ MAX_RATIO = 1.6
 
 def build():
     modules = pr_s1.MODULES + pr_s2.MODULES + pr_s3.MODULES + pr_s4.MODULES + pr_s5.MODULES
+    practice_figs.apply(modules)
     errs, seen_mod, seen_item = [], [], set()
     for m in modules:
         for p in m['prereq']:
@@ -44,7 +46,7 @@ def build():
                         errs.append('%s/%s lệch độ dài phương án %s' % (m['id'], it['id'], ln))
     if errs:
         raise SystemExit('practice: ' + '\n  '.join(errs))
-    return {'version': '2026-12-11.2', 'stages': {str(k): {'title': v[0], 'desc': v[1]} for k, v in STAGES.items()},
+    return {'version': '2026-12-12.1', 'stages': {str(k): {'title': v[0], 'desc': v[1]} for k, v in STAGES.items()},
             'parts': PARTS, 'levels': {'TH': 'Thông hiểu', 'VD': 'Vận dụng', 'VDC': 'Vận dụng cao'}, 'modules': modules}
 
 
