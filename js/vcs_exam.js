@@ -6,7 +6,9 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_1';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_2';
+    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261211_1';
+    const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
     const LS_HIST = 'vcs_exam_history_v1';
     const LETTERS = 'ABCDEFGH';
@@ -54,6 +56,12 @@
                 const buf = [];
                 for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
                 html += `<pre class="vcs-pre"><code>${esc(buf.join('\n'))}</code></pre>`;
+            } else if (/^>\s?/.test(line)) {
+                flush();
+                const buf = [];
+                for (; i < lines.length && /^>\s?/.test(lines[i]); i++) buf.push(lines[i].replace(/^>\s?/, ''));
+                i--;
+                html += `<div class="my-2 px-3 py-2 rounded-lg border-l-4 border-amber-400/70 bg-amber-950/30 text-amber-100">💡 ${buf.map(inlineMd).join('<br>')}</div>`;
             } else if (/^###\s/.test(line)) {
                 flush();
                 html += `<h4 class="text-sm font-bold text-cyan-300 mt-3 mb-1">${inlineMd(line.replace(/^###\s/, ''))}</h4>`;
@@ -95,6 +103,9 @@
     // ---------------------------------------------------------------- data
     function loadData(cb) {
         if (window.VCS_EXAM_DATA) return cb();
+        const p = document.createElement('script');
+        p.src = PRACTICE_SRC; // bộ luyện tập (nhỏ) – lỗi nạp không chặn đề thi
+        document.body.appendChild(p);
         root.innerHTML = '<div class="glass-card p-8 text-center text-slate-300">⏳ Đang nạp bộ đề VCS (pcap, log, đáp án)…</div>';
         const s = document.createElement('script');
         s.src = DATA_SRC;
@@ -248,7 +259,7 @@
     }
 
     function refreshViewer(box) {
-        const art = exam.artifacts[box.dataset.art];
+        const art = box.dataset.tk ? TEXTS[box.dataset.tk] : exam.artifacts[box.dataset.art];
         const q = box.querySelector('.vcs-filter').value;
         const inv = box.querySelector('.vcs-invert').checked;
         const out = box.querySelector('.vcs-log');
@@ -352,6 +363,7 @@
                 <div class="overflow-x-auto"><table class="vcs-table"><tr><th>Phần</th><th>Nội dung</th><th>Thời gian gợi ý</th><th>Điểm</th></tr>${structure}</table></div>
                 <div class="text-xs text-slate-400 leading-relaxed">${md(p0 ? p0.intro.split('\n\n').slice(1).join('\n\n') : '')}</div>
             </div>
+            ${window.vcsPractice ? window.vcsPractice.homeSection() : ''}
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">${cards}</div>
             <div class="glass-card p-5 mt-4">
                 <div class="flex items-center justify-between mb-2"><h3 class="text-sm font-bold text-slate-100">📈 Lịch sử thi thử</h3>
@@ -420,7 +432,8 @@
             ${sum ? renderScoreboard(sum) : ''}
             <div class="glass-card p-4 sm:p-6 mt-3 space-y-4">
                 <div><h2 class="text-base sm:text-lg font-extrabold text-slate-100">${esc(part.title)}</h2>
-                <div class="text-xs text-slate-400">🎯 ${esc(part.goal)} · Gợi ý ${part.suggestMin} phút · ${part.points} điểm</div></div>
+                <div class="text-xs text-slate-400">🎯 ${esc(part.goal)} · Gợi ý ${part.suggestMin} phút · ${part.points} điểm
+                ${window.vcsPractice && (state.mode === 'free' || state.submitted) ? ` · <a href="#" class="text-cyan-300 underline" data-action="p-part" data-part="${part.id}">📖 Ôn lý thuyết & luyện phần này</a>` : ''}</div></div>
                 ${part.items.map(renderItem).join('')}
                 <div class="flex justify-between pt-2">
                     ${navBtn(part, -1)}${navBtn(part, 1)}
@@ -722,5 +735,28 @@
         if (sec && !sec.classList.contains('hidden')) init();
     });
 
-    window.vcsExam = { init, _md: md, _checkInput: checkInput };
+    function viewerHtml(key, art) {
+        TEXTS[key] = art;
+        const n = art.text.split('\n').length - 1;
+        return `<div class="vcs-artifact rounded-xl border border-slate-700/70 bg-slate-950/60 my-2" data-tk="${esc(key)}">
+            <div class="flex flex-wrap items-center gap-2 px-3 py-2"><span class="text-lg">📄</span>
+                <div class="flex-1 min-w-[180px]"><div class="text-sm font-semibold text-slate-100">${esc(art.title)}</div>
+                <div class="text-[11px] text-slate-400 font-mono">${esc(art.filename)} · ${n} dòng</div></div>
+                <button class="btn-secondary text-xs py-1 px-2.5" data-action="toggle-viewer">🔎 Xem & lọc regex</button>
+                <button class="btn-secondary text-xs py-1 px-2.5" data-action="p-download" data-tk="${esc(key)}">⬇️ Tải</button></div>
+            <div class="vcs-viewer hidden border-t border-slate-800 p-2">
+                <div class="flex flex-wrap gap-2 items-center mb-2">
+                    <input type="text" class="vcs-filter flex-1 min-w-[200px] bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-100" placeholder="Regex, vd: \\[SYN, ACK\\]|RST">
+                    <label class="text-[11px] text-slate-400 flex items-center gap-1"><input type="checkbox" class="vcs-invert"> loại trừ (grep -v)</label>
+                    <span class="vcs-count text-[11px] text-cyan-300 font-mono"></span></div>
+                <pre class="vcs-pre vcs-log max-h-[420px] overflow-auto text-[11px] leading-[1.45]"></pre></div></div>`;
+    }
+
+    // rời màn hình đề (lưu bài, dừng đồng hồ) – dùng bởi bộ luyện tập
+    function leave() { saveState(true); stopTimer(); exam = null; state = null; }
+
+    window.vcsExam = {
+        init, _md: md, _checkInput: checkInput, md, esc, toast, viewerHtml, leave, download,
+        home: () => { leave(); renderHome(); }, checkInput, root: () => root,
+    };
 })();
