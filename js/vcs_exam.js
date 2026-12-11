@@ -7,7 +7,7 @@
     'use strict';
 
     const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_2';
-    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261211_3';
+    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261212_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
     const LS_HIST = 'vcs_exam_history_v1';
@@ -48,22 +48,88 @@
             .replace(/\u0000(\d+)\u0000/g, (_, n) => `<code class="vcs-code">${esc(codes[n])}</code>`);
     }
 
-    // Sơ đồ mạng: dòng thiết bị "💻 Tên ; ghi chú", dòng đường nối "-- tên đoạn ; subnet | đầu trái | đầu phải"
-    // (";" = xuống dòng trong nhãn). Thiết bị và đường nối xen kẽ, vẽ thành hàng ngang cuộn được.
+    // ------------------------------------------------------------ hình minh họa trong bài học (HTML co giãn theo khung)
+    // Dòng "= …" trong mọi khối là chú thích dưới hình; ";" trong nhãn = xuống dòng.
+    const figLab = (t) => (t || '').split(';').map((x) => inlineMd(x.trim())).join('<br>');
+    const figure = (cls, inner, cap) => `<figure class="vcs-fig ${cls}">${inner}${cap.length ? `<figcaption>${cap.map(inlineMd).join('<br>')}</figcaption>` : ''}</figure>`;
+    const splitCap = (rows) => {
+        const cap = [], body = [];
+        rows.forEach((r) => { if (/^=\s/.test(r.trim())) cap.push(r.trim().slice(2)); else if (r.trim()) body.push(r); });
+        return [body, cap];
+    };
+
+    // topo: thiết bị "💻 Tên ; ghi chú" xen kẽ đường nối "-- tên ; subnet | đầu trái | đầu phải"
     function topo(rows) {
-        const lab = (t) => (t || '').split(';').map((x) => inlineMd(x.trim())).join('<br>');
-        const parts = rows.filter((r) => r.trim()).map((r) => {
+        const [body, cap] = splitCap(rows);
+        const parts = body.map((r) => {
             if (/^--/.test(r)) {
                 const [mid, l, rt] = r.replace(/^--\s*/, '').split('|');
-                return `<div class="vcs-topo-link"><div class="vcs-topo-net">${lab(mid)}</div><div class="vcs-topo-wire"></div>
-                    <div class="vcs-topo-ends"><span>${lab(l)}</span><span class="text-right">${lab(rt)}</span></div></div>`;
+                return `<div class="vcs-topo-link"><div class="vcs-topo-net">${figLab(mid)}</div><div class="vcs-topo-wire"></div>
+                    <div class="vcs-topo-ends"><span>${figLab(l)}</span><span class="text-right">${figLab(rt)}</span></div></div>`;
             }
             const [head, ...rest] = r.trim().split(';');
             const m = head.trim().match(/^(\S+)\s+(.*)$/) || [null, '', head];
-            return `<div class="vcs-topo-node"><div class="text-2xl leading-none">${m[1]}</div><div class="font-bold text-slate-100 mt-1">${inlineMd(m[2])}</div>${rest.length ? `<div class="text-[10px] text-slate-400 mt-0.5">${lab(rest.join(';'))}</div>` : ''}</div>`;
+            return `<div class="vcs-topo-node"><div class="vcs-topo-ico">${m[1]}</div><div class="font-bold text-slate-100">${inlineMd(m[2])}</div>${rest.length ? `<div class="vcs-topo-sub">${figLab(rest.join(';'))}</div>` : ''}</div>`;
         });
-        return `<div class="vcs-topo"><div class="vcs-topo-row">${parts.join('')}</div></div>`;
+        return figure('vcs-topo', `<div class="vcs-topo-row">${parts.join('')}</div>`, cap);
     }
+
+    // seq: "actors: A=Tên | B=Tên", "A -> B : nhãn" (-> gửi, --> trả lời, -x bị bỏ tại đích), "note: …"
+    function seq(rows) {
+        const [body, cap] = splitCap(rows);
+        let actors = [];
+        const ix = {};
+        const out = [];
+        body.forEach((r) => {
+            const t = r.trim();
+            let m;
+            if ((m = t.match(/^actors:\s*(.*)$/i))) {
+                actors = m[1].split('|').map((x) => { const [id, ...nm] = x.split('='); return { id: id.trim(), name: (nm.join('=') || id).trim() }; });
+                actors.forEach((a, i) => { ix[a.id] = i; });
+            } else if ((m = t.match(/^note:\s*(.*)$/i))) {
+                out.push(`<div class="vcs-seq-note">${inlineMd(m[1])}</div>`);
+            } else if ((m = t.match(/^(\S+)\s*(-->|->|-x)\s*(\S+)\s*:\s*(.*)$/)) && m[1] in ix && m[3] in ix) {
+                const a = ix[m[1]], b = ix[m[3]], n = actors.length;
+                const lo = Math.min(a, b), span = Math.abs(a - b);
+                const kind = m[2] === '-->' ? 'reply' : m[2] === '-x' ? 'drop' : 'send';
+                out.push(`<div class="vcs-seq-msg ${kind} ${b > a ? 'to-r' : 'to-l'}" style="margin-left:${((lo + 0.5) / n) * 100}%;width:${(span / n) * 100}%">
+                    <div class="vcs-seq-lbl">${inlineMd(m[4])}</div><div class="vcs-seq-arrow"></div></div>`);
+            }
+        });
+        const n = actors.length || 1;
+        const lifelines = actors.map((_, i) => `<div class="vcs-seq-life" style="left:${((i + 0.5) / n) * 100}%"></div>`).join('');
+        return figure('vcs-seq', `<div class="vcs-seq-head" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${actors.map((a) => `<div><span>${figLab(a.name)}</span></div>`).join('')}</div>
+            <div class="vcs-seq-body">${lifelines}${out.join('')}</div>`, cap);
+    }
+
+    // packet: "Nhãn hàng :: Trường @ 20 B | …"; "_ @ n" = ô trống để canh cột. Độ rộng ∝ kích thước (byte > 40 co theo log).
+    const FIELD_CLR = [[/^_$/, 'gap'], [/dữ liệu|http|host|payload|lỗi/i, 'data'], [/ethernet|mac|fcs|type|frame/i, 'l2'],
+        [/tcp|udp|icmp|port|seq|ack|offset|window|checksum|urgent/i, 'l4'], [/\bip\b|mạng|\/2[4-9]|\/3/i, 'l3']];
+    function packet(rows) {
+        const [body, cap] = splitCap(rows);
+        const html = body.map((r) => {
+            const [label, segs] = r.includes('::') ? r.split('::') : ['', r];
+            const cells = segs.split('|').map((sg) => {
+                const [txt, size = ''] = sg.split('@').map((x) => x.trim());
+                const nums = size.match(/\d+(?:[.,]\d+)?/g);
+                const v = nums ? parseFloat(nums[nums.length - 1].replace(',', '.')) : 40;
+                const w = /\bB$/.test(size) && v > 40 ? 40 + 10 * Math.log2(v / 40) : v;
+                const cls = (FIELD_CLR.find(([re]) => re.test(txt)) || [0, 'misc'])[1];
+                return cls === 'gap' ? `<div class="vcs-pkt-cell gap" style="flex-grow:${w}"></div>`
+                    : `<div class="vcs-pkt-cell ${cls}" style="flex-grow:${w}"><b>${inlineMd(txt)}</b>${size ? `<small>${esc(size)}</small>` : ''}</div>`;
+            }).join('');
+            return `<div class="vcs-pkt-row">${label.trim() ? `<div class="vcs-pkt-label">${figLab(label)}</div>` : ''}<div class="vcs-pkt-cells">${cells}</div></div>`;
+        }).join('');
+        return figure('vcs-pkt', html, cap);
+    }
+
+    // steps: mỗi dòng một bước, "a || b" = hai nhánh
+    function steps(rows) {
+        const [body, cap] = splitCap(rows);
+        const html = body.map((r, i) => `<div class="vcs-step"><span class="vcs-step-n">${i + 1}</span><div class="vcs-step-body">${r.split('||').map((x) => `<div>${inlineMd(x.trim())}</div>`).join('')}</div></div>`).join('');
+        return figure('vcs-steps', `<div class="vcs-steps-row">${html}</div>`, cap);
+    }
+    const FIGS = { topo, seq, packet, steps };
 
     function md(src) {
         const lines = String(src || '').split('\n');
@@ -77,7 +143,7 @@
                 const buf = [];
                 const lang = line.slice(3).trim();
                 for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
-                html += lang === 'topo' ? topo(buf) : `<pre class="vcs-pre"><code>${esc(buf.join('\n'))}</code></pre>`;
+                html += FIGS[lang] ? FIGS[lang](buf) : `<pre class="vcs-pre"><code>${esc(buf.join('\n'))}</code></pre>`;
             } else if (/^>\s?/.test(line)) {
                 flush();
                 const buf = [];
