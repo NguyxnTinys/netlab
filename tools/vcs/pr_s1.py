@@ -117,15 +117,25 @@ Switch thì **không** đổi gì trong frame: nó chỉ đọc MAC đích để
 Bẫy: nếu router bật **proxy ARP** thì router trả lời thay và ping lại **chạy** – lỗi bị che giấu, sau này rất khó điều tra. Router không biết mask của PC (mask không nằm trong gói).''',
             ['Làm lại bước 1 với mask /16 của PC.', 'Mask có nằm trong header IP không?']),
     ], example=r"""
-**Topo:** PC A `192.168.1.10/24` (MAC AA) — R1 [G0/0 `192.168.1.1` MAC R1a | G0/1 `10.0.0.1` MAC R1b] — R2 [G0/0 `10.0.0.2` MAC R2a | G0/1 `172.16.0.1` MAC R2b] — Server `172.16.0.50` (MAC SS).
+**Topo** (mỗi đường nối là một **đoạn L2** riêng; nhãn dưới dây = cổng · IP · MAC ở hai đầu):
+
+```topo
+💻 PC A
+-- Đoạn 1 ; 192.168.1.0/24 | NIC ; 192.168.1.10 ; MAC AA | G0/0 ; 192.168.1.1 ; MAC R1a
+🔀 R1;router
+-- Đoạn 2 ; 10.0.0.0/30 | G0/1 ; 10.0.0.1 ; MAC R1b | G0/0 ; 10.0.0.2 ; MAC R2a
+🔀 R2;router
+-- Đoạn 3 ; 172.16.0.0/24 | G0/1 ; 172.16.0.1 ; MAC R2b | NIC ; 172.16.0.50 ; MAC SS
+🖥️ Server
+```
 
 A gửi gói tới Server. Bước 1: 172.16.0.50 khác mạng 192.168.1.0/24 ⇒ ARP hỏi MAC của gateway 192.168.1.1 (= R1a).
 
 | Đoạn | MAC nguồn | MAC đích | IP nguồn | IP đích | TTL |
 |---|---|---|---|---|---|
-| A → R1 | AA | R1a | 192.168.1.10 | 172.16.0.50 | 64 |
-| R1 → R2 | R1b | R2a | 192.168.1.10 | 172.16.0.50 | 63 |
-| R2 → Server | R2b | SS | 192.168.1.10 | 172.16.0.50 | 62 |
+| Đoạn 1: A → R1 | AA | R1a | 192.168.1.10 | 172.16.0.50 | 64 |
+| Đoạn 2: R1 → R2 | R1b | R2a | 192.168.1.10 | 172.16.0.50 | 63 |
+| Đoạn 3: R2 → Server | R2b | SS | 192.168.1.10 | 172.16.0.50 | 62 |
 
 Quan sát: cột IP giữ nguyên, cột MAC đổi theo từng đoạn, TTL giảm dần.
 """),

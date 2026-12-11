@@ -7,7 +7,7 @@
     'use strict';
 
     const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_2';
-    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261211_2';
+    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261211_3';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
     const LS_HIST = 'vcs_exam_history_v1';
@@ -48,6 +48,23 @@
             .replace(/\u0000(\d+)\u0000/g, (_, n) => `<code class="vcs-code">${esc(codes[n])}</code>`);
     }
 
+    // Sơ đồ mạng: dòng thiết bị "💻 Tên ; ghi chú", dòng đường nối "-- tên đoạn ; subnet | đầu trái | đầu phải"
+    // (";" = xuống dòng trong nhãn). Thiết bị và đường nối xen kẽ, vẽ thành hàng ngang cuộn được.
+    function topo(rows) {
+        const lab = (t) => (t || '').split(';').map((x) => inlineMd(x.trim())).join('<br>');
+        const parts = rows.filter((r) => r.trim()).map((r) => {
+            if (/^--/.test(r)) {
+                const [mid, l, rt] = r.replace(/^--\s*/, '').split('|');
+                return `<div class="vcs-topo-link"><div class="vcs-topo-net">${lab(mid)}</div><div class="vcs-topo-wire"></div>
+                    <div class="vcs-topo-ends"><span>${lab(l)}</span><span class="text-right">${lab(rt)}</span></div></div>`;
+            }
+            const [head, ...rest] = r.trim().split(';');
+            const m = head.trim().match(/^(\S+)\s+(.*)$/) || [null, '', head];
+            return `<div class="vcs-topo-node"><div class="text-2xl leading-none">${m[1]}</div><div class="font-bold text-slate-100 mt-1">${inlineMd(m[2])}</div>${rest.length ? `<div class="text-[10px] text-slate-400 mt-0.5">${lab(rest.join(';'))}</div>` : ''}</div>`;
+        });
+        return `<div class="vcs-topo"><div class="vcs-topo-row">${parts.join('')}</div></div>`;
+    }
+
     function md(src) {
         const lines = String(src || '').split('\n');
         let html = '';
@@ -58,8 +75,9 @@
             if (/^```/.test(line)) {
                 flush();
                 const buf = [];
+                const lang = line.slice(3).trim();
                 for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
-                html += `<pre class="vcs-pre"><code>${esc(buf.join('\n'))}</code></pre>`;
+                html += lang === 'topo' ? topo(buf) : `<pre class="vcs-pre"><code>${esc(buf.join('\n'))}</code></pre>`;
             } else if (/^>\s?/.test(line)) {
                 flush();
                 const buf = [];
