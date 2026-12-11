@@ -895,6 +895,11 @@ def main():
     with open(os.path.join(ROOT, 'js', 'vcs_exam_data.js'), 'w', encoding='utf-8') as fh:
         fh.write(js)
     print('wrote js/vcs_exam_data.js (%d KB)' % (len(js.encode()) // 1024))
+    import practice
+    pj = '/* Sinh bởi tools/vcs/practice.py – KHÔNG sửa tay. */\nwindow.VCS_PRACTICE = ' + json.dumps(practice.build(), ensure_ascii=False) + ';\n'
+    with open(os.path.join(ROOT, 'js', 'vcs_practice_data.js'), 'w', encoding='utf-8') as fh:
+        fh.write(pj)
+    print('wrote js/vcs_practice_data.js (%d KB)' % (len(pj.encode()) // 1024))
 
 
 if __name__ == '__main__':
