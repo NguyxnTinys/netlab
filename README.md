@@ -119,5 +119,8 @@ Tab **🛡️ Thi VCS**: 3 đề đầy đủ 4 phần (Nền tảng 25đ · PCA
 - PCAP thật (mở bằng Wireshark), log tải về/lọc regex trong trang; chấm tự động MCQ/điền đáp án/chọn dòng lỗi, tự chấm rubric cho tự luận; kiểm tra `report.json` của script Phần 4.
 - Sinh lại dữ liệu: `python3 tools/vcs/build_vcs_exam.py` (lời giải tham khảo ở `tools/vcs/solutions/`).
 
-### 📚 Bộ luyện tập VCS có hướng dẫn
-Trong tab **🛡️ Thi VCS** → mục *Bộ luyện tập*: 8 chủ đề (P1 ôn nhanh; P2 PCAP/BPF, ARP–DNS tunnel–DDoS, log/WAF; P3 code review, iptables/HAProxy/Suricata/ESXi, thiết kế Anti-DDoS; P4 scripting) – mỗi chủ đề gồm lý thuyết, bài tập, gợi ý từng bước và **🧠 tư duy giải**. Bài Python chạy thật trong trình duyệt (Pyodide, cần Internet) hoặc chép bộ test để chạy local. Nguồn: `tools/vcs/practice.py` → `js/vcs_practice_data.js`.
+### 📚 Lộ trình ôn tập VCS (CCNA → Network Security)
+Trong tab **🛡️ Thi VCS** → mục *Lộ trình ôn tập*: 5 chặng, 19 module, 63 bài học, 131 bài tập (VD/VDC).
+Chặng 1 nền tảng CCNA (OSI, L2/VLAN/STP, subnet/VLSM, OSPF/BGP, TCP/UDP/ICMP, DHCP/DNS/NAT, ACL) → Chặng 2 Network Security (firewall, DDoS, IDS/WAF, TLS/VPN) → Chặng 3 PCAP & log → Chặng 4 review & thiết kế → Chặng 5 scripting & PromQL.
+Mỗi bài học: lý thuyết → ví dụ mẫu giải từng bước → bài tập dùng đúng kiến thức đó → gợi ý → **🧠 tư duy giải**. Bài Python chạy trong trình duyệt (Pyodide) hoặc chép bộ test chạy local.
+Nguồn: `tools/vcs/pr_s1.py … pr_s5.py` (helper `practice_lib.py`, dữ liệu `practice_assets.py`), build bằng `python3 tools/vcs/build_vcs_exam.py` (tự kiểm tra id, tiên quyết, số liệu subnet/MTU, độ dài phương án).
