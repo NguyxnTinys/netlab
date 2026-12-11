@@ -59,6 +59,11 @@ class NetworkBackground {
 
     animate() {
         this.ctx.clearRect(0, 0, this.width, this.height);
+        // Nền chuyển động tranh giành sự chú ý khi đọc: dừng ở chế độ tập trung hoặc khi người dùng giảm chuyển động
+        if (document.body.classList.contains('vcs-focus') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) {
+            setTimeout(() => requestAnimationFrame(() => this.animate()), 600);
+            return;
+        }
 
         // Update and draw nodes
         for (let i = 0; i < this.nodes.length; i++) {
