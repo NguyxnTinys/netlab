@@ -127,6 +127,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'tab-game': document.getElementById('section-game'),
         'tab-battle': document.getElementById('section-battle'),
         'tab-ctf': document.getElementById('section-ctf'),
+        'tab-vcs': document.getElementById('section-vcs'),
         'tab-bank': document.getElementById('section-bank'),
         'tab-flashcard': document.getElementById('section-flashcard')
     };

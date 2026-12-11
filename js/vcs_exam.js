@@ -1,0 +1,726 @@
+/**
+ * VCS Mock Exam (120 phút – 100 điểm, 4 phần) – thi thử chuyên viên An ninh mạng / Network Security.
+ * Dữ liệu (đề, pcap, log, đáp án) nằm trong js/vcs_exam_data.js, được nạp lười khi mở tab.
+ * Sinh lại dữ liệu: python3 tools/vcs/build_vcs_exam.py
+ */
+(function () {
+    'use strict';
+
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_1';
+    const LS_STATE = 'vcs_exam_state_v1:';
+    const LS_HIST = 'vcs_exam_history_v1';
+    const LETTERS = 'ABCDEFGH';
+
+    let root = null;
+    let exam = null;
+    let state = null;
+    let timerId = null;
+    let saveTimer = null;
+
+    // ---------------------------------------------------------------- utils
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const fmtPts = (n) => (Math.round(n * 100) / 100).toString().replace('.', ',');
+    const pad = (n) => String(n).padStart(2, '0');
+    const fmtClock = (sec) => {
+        sec = Math.max(0, Math.floor(sec));
+        return `${pad(Math.floor(sec / 3600))}:${pad(Math.floor((sec % 3600) / 60))}:${pad(sec % 60)}`;
+    };
+    const fmtDate = (ts) => {
+        const d = new Date(ts);
+        return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    };
+    const readJSON = (k, def) => {
+        try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def; } catch { return def; }
+    };
+    const writeJSON = (k, v) => {
+        try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { console.warn('VCS exam: không lưu được localStorage', e); }
+    };
+
+    function inlineMd(t) {
+        return String(t).split('`').map((seg, i) => (i % 2
+            ? `<code class="vcs-code">${esc(seg)}</code>`
+            : esc(seg).replace(/\*\*([^*]+)\*\*/g, '<strong class="text-slate-100">$1</strong>'))).join('');
+    }
+
+    function md(src) {
+        const lines = String(src || '').split('\n');
+        let html = '';
+        let para = [];
+        const flush = () => { if (para.length) { html += `<p class="my-1.5">${para.map(inlineMd).join('<br>')}</p>`; para = []; } };
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            if (/^```/.test(line)) {
+                flush();
+                const buf = [];
+                for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
+                html += `<pre class="vcs-pre"><code>${esc(buf.join('\n'))}</code></pre>`;
+            } else if (/^###\s/.test(line)) {
+                flush();
+                html += `<h4 class="text-sm font-bold text-cyan-300 mt-3 mb-1">${inlineMd(line.replace(/^###\s/, ''))}</h4>`;
+            } else if (/^\|/.test(line)) {
+                flush();
+                const rows = [];
+                for (; i < lines.length && /^\|/.test(lines[i]); i++) rows.push(lines[i]);
+                i--;
+                const cells = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+                const body = rows.filter((r) => !/^\|[\s:-]+\|/.test(r) || /[a-z0-9]/i.test(r.replace(/[|:\s-]/g, '')));
+                html += '<div class="overflow-x-auto my-2"><table class="vcs-table">' + body.map((r, ri) =>
+                    `<tr>${cells(r).map((c) => (ri === 0 ? `<th>${inlineMd(c)}</th>` : `<td>${inlineMd(c)}</td>`)).join('')}</tr>`).join('') + '</table></div>';
+            } else if (/^\s*(-|\d+\.)\s/.test(line)) {
+                flush();
+                const ordered = /^\s*\d+\./.test(line);
+                const items = [];
+                for (; i < lines.length && /^\s*(-|\d+\.)\s/.test(lines[i]); i++) items.push(lines[i].replace(/^\s*(-|\d+\.)\s/, ''));
+                i--;
+                html += `<${ordered ? 'ol' : 'ul'} class="${ordered ? 'list-decimal' : 'list-disc'} pl-5 my-1.5 space-y-0.5">${items.map((t) => `<li>${inlineMd(t)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`;
+            } else if (!line.trim()) {
+                flush();
+            } else {
+                para.push(line);
+            }
+        }
+        flush();
+        return html;
+    }
+
+    function toast(msg, kind = 'info') {
+        const el = document.createElement('div');
+        const color = kind === 'warn' ? 'border-amber-500/60 text-amber-200' : kind === 'ok' ? 'border-emerald-500/60 text-emerald-200' : 'border-cyan-500/60 text-cyan-200';
+        el.className = `fixed bottom-5 right-5 z-[9999] max-w-sm px-4 py-3 rounded-xl bg-slate-900/95 border ${color} text-sm shadow-2xl`;
+        el.textContent = msg;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3800);
+    }
+
+    // ---------------------------------------------------------------- data
+    function loadData(cb) {
+        if (window.VCS_EXAM_DATA) return cb();
+        root.innerHTML = '<div class="glass-card p-8 text-center text-slate-300">⏳ Đang nạp bộ đề VCS (pcap, log, đáp án)…</div>';
+        const s = document.createElement('script');
+        s.src = DATA_SRC;
+        s.onload = cb;
+        s.onerror = () => {
+            root.innerHTML = '<div class="glass-card p-8 text-center text-rose-300">Không nạp được <code>js/vcs_exam_data.js</code>. Hãy chạy <code>python3 tools/vcs/build_vcs_exam.py</code>.</div>';
+        };
+        document.body.appendChild(s);
+    }
+
+    const exams = () => (window.VCS_EXAM_DATA ? window.VCS_EXAM_DATA.exams : []);
+    const findExam = (id) => exams().find((e) => e.id === id);
+    const gradable = (it) => it.type !== 'section';
+    const allItems = (ex) => ex.parts.flatMap((p) => p.items);
+
+    function loadState(id) { return readJSON(LS_STATE + id, null); }
+    function saveState(now = false) {
+        if (!state) return;
+        clearTimeout(saveTimer);
+        const go = () => writeJSON(LS_STATE + state.examId, state);
+        if (now) go(); else saveTimer = setTimeout(go, 350);
+    }
+
+    function newState(ex, mode) {
+        const order = {};
+        allItems(ex).forEach((it) => {
+            if (it.type === 'mcq') {
+                const idx = it.options.map((_, i) => i);
+                for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+                order[it.id] = idx;
+            }
+        });
+        return {
+            attemptId: `${ex.id}-${Date.now()}`, examId: ex.id, mode, startedAt: Date.now(),
+            durationSec: ex.durationMin * 60, answers: {}, self: {}, order, notes: '', part: 'p1',
+            submitted: false, submittedAt: null, savedToHistory: false,
+        };
+    }
+
+    // ---------------------------------------------------------------- grading
+    const norm = (s) => String(s ?? '').trim().toLowerCase().replace(/^["'`]+|["'`]+$/g, '').replace(/\s+/g, ' ');
+
+    function checkInput(it, raw) {
+        const v = norm(raw);
+        if (!v) return false;
+        return it.accept.some((a) => {
+            if (a.t === 'exact') return v === norm(a.v);
+            if (a.t === 'contains') return v.includes(norm(a.v));
+            if (a.t === 'regex') { try { return new RegExp(a.v, 'i').test(String(raw).trim()); } catch { return false; } }
+            if (a.t === 'set') {
+                const toks = v.split(/[^0-9a-z._-]+/).filter(Boolean);
+                const want = a.v.map(norm);
+                return toks.length === want.length && new Set(toks).size === toks.length && want.every((w) => toks.includes(w));
+            }
+            return false;
+        });
+    }
+
+    function lineScore(it, sel) {
+        sel = sel || [];
+        if (!sel.length || sel.some((l) => !it.okLines.includes(l))) return 0;
+        const hit = it.bugLines.filter((l) => sel.includes(l)).length;
+        return it.linePoints * hit / it.bugLines.length;
+    }
+
+    function rubricScore(it) {
+        const ticks = state.self[it.id] || {};
+        return (it.rubric || []).reduce((s, r, i) => s + (ticks[i] ? r.p : 0), 0);
+    }
+
+    function itemScore(it) {
+        const a = state.answers[it.id];
+        switch (it.type) {
+            case 'mcq': return a === it.answer ? it.points : 0;
+            case 'input': return checkInput(it, a) ? it.points : 0;
+            case 'codebug': return lineScore(it, a && a.lines) + rubricScore(it);
+            case 'short': case 'script': return rubricScore(it);
+            default: return 0;
+        }
+    }
+
+    function isAnswered(it) {
+        const a = state.answers[it.id];
+        if (a === undefined || a === null) return false;
+        if (it.type === 'codebug') return !!(a.lines && a.lines.length) || !!(a.payload || a.fix);
+        if (it.type === 'script') return !!(a.code && a.code.trim());
+        return String(a).trim() !== '';
+    }
+
+    function scoreSummary() {
+        const parts = exam.parts.map((p) => {
+            const items = p.items.filter(gradable);
+            return {
+                id: p.id, title: p.title, max: p.points,
+                score: items.reduce((s, it) => s + itemScore(it), 0),
+                selfPending: items.filter((it) => (it.rubric && it.rubric.length) && !Object.values(state.self[it.id] || {}).some(Boolean)).length,
+            };
+        });
+        return { parts, total: parts.reduce((s, p) => s + p.score, 0), max: parts.reduce((s, p) => s + p.max, 0) };
+    }
+
+    // ---------------------------------------------------------------- artifacts
+    function artifactBlob(art) {
+        if (art.b64) {
+            const bin = atob(art.b64);
+            const u8 = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+            return new Blob([u8], { type: art.mime });
+        }
+        return new Blob([art.text], { type: art.mime + ';charset=utf-8' });
+    }
+
+    function download(art) {
+        const url = URL.createObjectURL(artifactBlob(art));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = art.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
+
+    function artifactSize(art) {
+        const n = art.b64 ? Math.floor(art.b64.length * 3 / 4) : new Blob([art.text]).size;
+        return n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.ceil(n / 1024)} KB`;
+    }
+
+    function renderArtifact(key) {
+        const art = exam.artifacts[key];
+        if (!art) return '';
+        const lines = art.text ? art.text.split('\n').length - 1 : 0;
+        return `<div class="vcs-artifact rounded-xl border border-slate-700/70 bg-slate-950/60 my-2" data-art="${key}">
+            <div class="flex flex-wrap items-center gap-2 px-3 py-2">
+                <span class="text-lg">${art.b64 ? '📦' : '📄'}</span>
+                <div class="flex-1 min-w-[180px]"><div class="text-sm font-semibold text-slate-100">${esc(art.title)}</div>
+                <div class="text-[11px] text-slate-400 font-mono">${esc(art.filename)} · ${artifactSize(art)}${lines ? ` · ${lines} dòng` : ''}</div></div>
+                ${art.text ? '<button class="btn-secondary text-xs py-1 px-2.5" data-action="toggle-viewer">🔎 Xem & lọc</button>' : ''}
+                <button class="btn-primary text-xs py-1 px-2.5" data-action="download" data-art="${key}">⬇️ Tải về</button>
+            </div>
+            ${art.b64 ? '<div class="px-3 pb-2 text-[11px] text-slate-400">Mở bằng Wireshark (View → Time Display Format → UTC) hoặc <code class="vcs-code">tcpdump -nn -r ' + esc(art.filename) + '</code>.</div>' : ''}
+            ${art.text ? `<div class="vcs-viewer hidden border-t border-slate-800 p-2">
+                <div class="flex flex-wrap gap-2 items-center mb-2">
+                    <input type="text" class="vcs-filter flex-1 min-w-[200px] bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-mono text-slate-100" placeholder="Lọc bằng regex (không phân biệt hoa thường), vd: 45\\.137|sqlmap|\\s(404|500)\\s">
+                    <label class="text-[11px] text-slate-400 flex items-center gap-1"><input type="checkbox" class="vcs-invert"> loại trừ (grep -v)</label>
+                    <span class="vcs-count text-[11px] text-cyan-300 font-mono"></span>
+                </div>
+                <pre class="vcs-pre vcs-log max-h-[420px] overflow-auto text-[11px] leading-[1.45]"></pre>
+            </div>` : ''}
+        </div>`;
+    }
+
+    function refreshViewer(box) {
+        const art = exam.artifacts[box.dataset.art];
+        const q = box.querySelector('.vcs-filter').value;
+        const inv = box.querySelector('.vcs-invert').checked;
+        const out = box.querySelector('.vcs-log');
+        const cnt = box.querySelector('.vcs-count');
+        let re = null;
+        if (q) {
+            try { re = new RegExp(q, 'i'); } catch { cnt.textContent = 'regex lỗi'; return; }
+        }
+        const lines = art.text.split('\n');
+        if (lines[lines.length - 1] === '') lines.pop();
+        const LIMIT = 1500;
+        let shown = 0, matched = 0, html = '';
+        lines.forEach((l, i) => {
+            const ok = re ? (re.test(l) !== inv) : true;
+            if (!ok) return;
+            matched++;
+            if (shown < LIMIT) {
+                html += `<span class="vcs-ln">${i + 1}</span>${esc(l)}\n`;
+                shown++;
+            }
+        });
+        out.innerHTML = html || '<span class="text-slate-500">(không có dòng khớp)</span>';
+        cnt.textContent = `${matched}/${lines.length} dòng${matched > LIMIT ? ` · hiển thị ${LIMIT} dòng đầu` : ''}`;
+    }
+
+    // ---------------------------------------------------------------- report checker
+    function checkReport(it, text) {
+        const exp = exam.expectedReport;
+        let got;
+        try { got = JSON.parse(text); } catch (e) { return `<div class="text-rose-300">JSON không hợp lệ: ${esc(e.message)}</div>`; }
+        const reveal = state.submitted;
+        const rows = [];
+        const ok = (cond, label, detail) => rows.push(`<li class="${cond ? 'text-emerald-300' : 'text-rose-300'}">${cond ? '✔' : '✘'} ${label}${!cond && detail ? ` <span class="text-slate-400">– ${detail}</span>` : ''}</li>`);
+        const gs = got.summary || {};
+        ok(gs.malformed === exp.summary.malformed, 'Số dòng malformed', reveal ? `kỳ vọng ${exp.summary.malformed}, bạn ${gs.malformed}` : 'chưa khớp');
+        ok(gs.total_lines === exp.summary.total_lines, 'Tổng số dòng', reveal ? `kỳ vọng ${exp.summary.total_lines}, bạn ${gs.total_lines}` : 'chưa khớp');
+        const gf = new Map((got.flagged_ips || []).map((x) => [x.ip, x]));
+        const ef = new Map(exp.flagged_ips.map((x) => [x.ip, x]));
+        const missing = [...ef.keys()].filter((k) => !gf.has(k));
+        const extra = [...gf.keys()].filter((k) => !ef.has(k));
+        ok(!missing.length && !extra.length, `Danh sách IP bị gắn cờ (${ef.size} IP)`,
+            reveal ? `thiếu: ${missing.join(', ') || '–'}; thừa: ${extra.join(', ') || '–'}` : `thiếu ${missing.length}, thừa ${extra.length}`);
+        const wrongCnt = [...ef.keys()].filter((k) => gf.has(k) && gf.get(k).max_errors_in_window !== ef.get(k).max_errors_in_window);
+        ok(!wrongCnt.length, 'Giá trị max_errors_in_window', reveal ? wrongCnt.map((k) => `${k}: kỳ vọng ${ef.get(k).max_errors_in_window}, bạn ${gf.get(k).max_errors_in_window}`).join('; ') : `${wrongCnt.length} IP lệch`);
+        const ge = new Set((got.suspicious_endpoints || []).map((x) => x.path));
+        const ee = new Set(exp.suspicious_endpoints.map((x) => x.path));
+        const em = [...ee].filter((p) => !ge.has(p));
+        const ex = [...ge].filter((p) => !ee.has(p));
+        ok(!em.length && !ex.length, `Endpoint bất thường (${ee.size})`, reveal ? `thiếu: ${em.join(', ') || '–'}; thừa: ${ex.join(', ') || '–'}` : `thiếu ${em.length}, thừa ${ex.length}`);
+        if (exp.blocklist) {
+            const gb = new Set(got.blocklist || []);
+            ok(exp.blocklist.length === gb.size && exp.blocklist.every((x) => gb.has(x)), 'Khóa "blocklist"', reveal ? '' : 'chưa khớp');
+        }
+        const pass = rows.filter((r) => r.includes('✔')).length;
+        return `<div class="text-xs"><div class="mb-1 font-semibold ${pass === rows.length ? 'text-emerald-300' : 'text-amber-300'}">Khớp ${pass}/${rows.length} tiêu chí</div><ul class="space-y-0.5">${rows.join('')}</ul>
+            ${reveal ? '' : '<div class="text-slate-500 mt-1">Chi tiết sai lệch sẽ hiện sau khi nộp bài.</div>'}</div>`;
+    }
+
+    // ---------------------------------------------------------------- render: home
+    function renderHome() {
+        stopTimer();
+        exam = null;
+        state = null;
+        const hist = readJSON(LS_HIST, []);
+        const cards = exams().map((ex) => {
+            const st = loadState(ex.id);
+            const inProgress = st && !st.submitted;
+            const done = st && st.submitted;
+            const left = inProgress && st.mode === 'timed' ? st.durationSec - (Date.now() - st.startedAt) / 1000 : null;
+            return `<div class="glass-card p-5 flex flex-col gap-3">
+                <div class="flex items-start gap-3">
+                    <div class="w-11 h-11 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 flex items-center justify-center text-xl">🛡️</div>
+                    <div class="flex-1"><div class="text-[11px] uppercase tracking-wider text-cyan-400 font-bold">${esc(ex.short)} · 120 phút · 100 điểm</div>
+                    <h3 class="text-base font-bold text-slate-100 leading-snug">${esc(ex.title.replace(/^Đề \d+ – /, ''))}</h3></div>
+                </div>
+                <div class="text-xs text-slate-400 leading-relaxed">${md(ex.intro.split('\n\n')[0])}</div>
+                ${inProgress ? `<div class="text-xs text-amber-300">⏸️ Đang làm dở (${st.mode === 'timed' ? (left > 0 ? 'còn ' + fmtClock(left) : 'đã hết giờ') : 'luyện tự do'})</div>` : ''}
+                ${done ? '<div class="text-xs text-emerald-300">✅ Đã nộp – có thể xem lại & tự chấm rubric</div>' : ''}
+                <div class="flex flex-wrap gap-2 mt-auto">
+                    ${inProgress ? `<button class="btn-primary text-xs py-2 px-3" data-action="resume" data-exam="${ex.id}">▶️ Tiếp tục</button>` : ''}
+                    ${done ? `<button class="btn-primary text-xs py-2 px-3" data-action="resume" data-exam="${ex.id}">📊 Xem kết quả</button>` : ''}
+                    <button class="${st ? 'btn-secondary' : 'btn-primary'} text-xs py-2 px-3" data-action="start" data-mode="timed" data-exam="${ex.id}">⏱️ Thi thử 120′</button>
+                    <button class="btn-secondary text-xs py-2 px-3" data-action="start" data-mode="free" data-exam="${ex.id}">📖 Luyện tự do</button>
+                </div>
+            </div>`;
+        }).join('');
+        const p0 = exams()[0];
+        const structure = p0 ? p0.parts.map((p, i) => `<tr><td>Phần ${i + 1}</td><td>${esc(p.title.replace(/^Phần \d – /, ''))}</td><td>${p.suggestMin}′</td><td>${p.points}</td></tr>`).join('') : '';
+        const histRows = hist.slice().reverse().slice(0, 15).map((h) => `<tr>
+            <td>${fmtDate(h.submittedAt)}</td><td>${esc(h.short || h.examId)}</td><td>${h.mode === 'timed' ? '⏱️ 120′' : '📖 Tự do'}</td>
+            <td class="font-mono">${fmtClock(h.usedSec)}</td>
+            <td>${h.parts.map((p) => `<span class="font-mono">${fmtPts(p.score)}/${p.max}</span>`).join(' · ')}</td>
+            <td class="font-bold ${h.score >= 70 ? 'text-emerald-300' : h.score >= 50 ? 'text-amber-300' : 'text-rose-300'}">${fmtPts(h.score)}</td></tr>`).join('');
+        root.innerHTML = `
+            <div class="glass-card p-5 sm:p-6 space-y-3">
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="text-3xl">🛡️</div>
+                    <div class="flex-1 min-w-[240px]"><h2 class="text-lg sm:text-xl font-extrabold text-slate-100">Luyện thi VCS – Chuyên viên An ninh mạng / Network Security</h2>
+                    <p class="text-xs text-slate-400">Mô phỏng bài kiểm tra chuyên môn 120 phút: kiến thức nền, phân tích PCAP & log thật, code review, scripting. Đáp án & rubric chấm chi tiết.</p></div>
+                </div>
+                <div class="overflow-x-auto"><table class="vcs-table"><tr><th>Phần</th><th>Nội dung</th><th>Thời gian gợi ý</th><th>Điểm</th></tr>${structure}</table></div>
+                <div class="text-xs text-slate-400 leading-relaxed">${md(p0 ? p0.intro.split('\n\n').slice(1).join('\n\n') : '')}</div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">${cards}</div>
+            <div class="glass-card p-5 mt-4">
+                <div class="flex items-center justify-between mb-2"><h3 class="text-sm font-bold text-slate-100">📈 Lịch sử thi thử</h3>
+                ${hist.length ? '<button class="btn-secondary text-[11px] py-1 px-2" data-action="clear-history">Xóa lịch sử</button>' : ''}</div>
+                ${hist.length ? `<div class="overflow-x-auto"><table class="vcs-table"><tr><th>Ngày nộp</th><th>Đề</th><th>Chế độ</th><th>Thời gian</th><th>Điểm từng phần</th><th>Tổng</th></tr>${histRows}</table></div>`
+                : '<div class="text-xs text-slate-500">Chưa có lượt thi nào được lưu. Sau khi nộp bài và tự chấm rubric, bấm “Lưu kết quả”.</div>'}
+            </div>`;
+    }
+
+    // ---------------------------------------------------------------- render: exam
+    function startExam(id, mode) {
+        const ex = findExam(id);
+        const prev = loadState(id);
+        if (prev && !prev.submitted && !confirm('Bạn đang làm dở đề này. Bắt đầu lượt mới sẽ xóa bài đang làm. Tiếp tục?')) return;
+        exam = ex;
+        state = newState(ex, mode);
+        saveState(true);
+        renderExam();
+    }
+
+    function resumeExam(id) {
+        exam = findExam(id);
+        state = loadState(id);
+        if (!state) return renderHome();
+        renderExam();
+    }
+
+    function remaining() { return state.durationSec - (Date.now() - state.startedAt) / 1000; }
+    function usedSec() { return ((state.submittedAt || Date.now()) - state.startedAt) / 1000; }
+
+    function renderExam() {
+        const part = exam.parts.find((p) => p.id === state.part) || exam.parts[0];
+        const sum = state.submitted ? scoreSummary() : null;
+        const tabs = exam.parts.map((p, i) => {
+            const items = p.items.filter(gradable);
+            const done = items.filter(isAnswered).length;
+            const ps = sum ? sum.parts[i] : null;
+            return `<button class="nav-tab ${p.id === part.id ? 'active' : ''} text-xs py-1.5 px-3 whitespace-nowrap" data-action="part" data-part="${p.id}">
+                P${i + 1} · ${p.points}đ <span class="opacity-70">(${ps ? fmtPts(ps.score) + 'đ' : done + '/' + items.length})</span></button>`;
+        }).join('');
+        let acc = 0;
+        const segs = exam.parts.map((p, i) => {
+            const w = (p.suggestMin / exam.durationMin) * 100;
+            const s = `<div class="h-full border-r border-slate-950 ${['bg-cyan-700/50', 'bg-violet-700/50', 'bg-rose-700/50', 'bg-emerald-700/50'][i]} flex items-center justify-center text-[10px] text-slate-200" style="width:${w}%">P${i + 1} ${acc}′–${acc + p.suggestMin}′</div>`;
+            acc += p.suggestMin;
+            return s;
+        }).join('');
+        root.innerHTML = `
+            <div class="sticky top-0 z-30 glass-card p-3 sm:p-4 space-y-2 !rounded-2xl">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="home">← Danh sách đề</button>
+                    <div class="flex-1 min-w-[200px] text-sm font-bold text-slate-100 truncate">${esc(exam.title)}</div>
+                    <div class="font-mono text-lg font-extrabold px-3 py-1 rounded-lg bg-slate-950/80 border border-slate-700" id="vcs-clock">--:--:--</div>
+                    <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="toggle-notes">📝 Ghi chú</button>
+                    ${state.submitted
+                        ? `<button class="btn-secondary text-xs py-1.5 px-2.5" data-action="restart">🔁 Làm lại</button>
+                           <button class="btn-primary text-xs py-1.5 px-3" data-action="save-history">💾 ${state.savedToHistory ? 'Cập nhật lịch sử' : 'Lưu kết quả'}</button>`
+                        : '<button class="btn-primary text-xs py-1.5 px-3" data-action="submit">📤 Nộp bài</button>'}
+                </div>
+                ${state.mode === 'timed' && !state.submitted ? `<div class="relative h-5 rounded-md overflow-hidden flex bg-slate-900">${segs}<div id="vcs-now" class="absolute top-0 bottom-0 w-0.5 bg-amber-300 shadow-[0_0_6px_#fcd34d]"></div></div>` : ''}
+                <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${tabs}</div>
+                <div id="vcs-notes" class="${state.notesOpen ? '' : 'hidden'}">
+                    <textarea class="vcs-ta w-full h-28" data-field="notes" placeholder="Chỗ nào bí: ghi lại ở đây rồi chuyển câu – sau 120 phút xem lại để tự học.">${esc(state.notes)}</textarea>
+                </div>
+            </div>
+            ${sum ? renderScoreboard(sum) : ''}
+            <div class="glass-card p-4 sm:p-6 mt-3 space-y-4">
+                <div><h2 class="text-base sm:text-lg font-extrabold text-slate-100">${esc(part.title)}</h2>
+                <div class="text-xs text-slate-400">🎯 ${esc(part.goal)} · Gợi ý ${part.suggestMin} phút · ${part.points} điểm</div></div>
+                ${part.items.map(renderItem).join('')}
+                <div class="flex justify-between pt-2">
+                    ${navBtn(part, -1)}${navBtn(part, 1)}
+                </div>
+            </div>`;
+        tick();
+        startTimer();
+    }
+
+    function navBtn(part, dir) {
+        const i = exam.parts.findIndex((p) => p.id === part.id) + dir;
+        if (i < 0 || i >= exam.parts.length) return '<span></span>';
+        return `<button class="btn-secondary text-xs py-2 px-3" data-action="part" data-part="${exam.parts[i].id}">${dir < 0 ? '← ' : ''}Phần ${i + 1}${dir > 0 ? ' →' : ''}</button>`;
+    }
+
+    function renderScoreboard(sum) {
+        const pending = sum.parts.reduce((s, p) => s + p.selfPending, 0);
+        return `<div class="glass-card p-4 mt-3">
+            <div class="flex flex-wrap items-center gap-4">
+                <div><div class="text-[11px] uppercase text-slate-400">Tổng điểm</div>
+                <div class="text-3xl font-extrabold ${sum.total >= 70 ? 'text-emerald-300' : sum.total >= 50 ? 'text-amber-300' : 'text-rose-300'}">${fmtPts(sum.total)}<span class="text-base text-slate-400">/${sum.max}</span></div></div>
+                ${sum.parts.map((p, i) => `<div class="min-w-[120px]"><div class="text-[11px] text-slate-400">Phần ${i + 1}</div>
+                    <div class="font-mono text-sm text-slate-100">${fmtPts(p.score)}/${p.max}</div>
+                    <div class="h-1.5 rounded bg-slate-800 mt-1"><div class="h-full rounded bg-cyan-400" style="width:${(p.score / p.max) * 100}%"></div></div></div>`).join('')}
+                <div class="text-xs text-slate-400">⏱️ ${fmtClock(usedSec())}${state.mode === 'timed' ? ' / 02:00:00' : ''}</div>
+            </div>
+            ${pending ? `<div class="text-xs text-amber-300 mt-2">⚠️ Còn ${pending} câu tự luận/script chưa tự chấm – đối chiếu đáp án mẫu và tick rubric để điểm chính xác.</div>` : ''}
+        </div>`;
+    }
+
+    function pointsBadge(it) {
+        const s = state.submitted ? itemScore(it) : null;
+        const cls = s === null ? 'text-slate-400 border-slate-700' : s >= it.points - 1e-9 ? 'text-emerald-300 border-emerald-600/60' : s > 0 ? 'text-amber-300 border-amber-600/60' : 'text-rose-300 border-rose-600/60';
+        return `<span class="text-[11px] font-mono px-2 py-0.5 rounded-full border ${cls}">${s === null ? '' : fmtPts(s) + '/'}${fmtPts(it.points)}đ</span>`;
+    }
+
+    function itemHead(it) {
+        return `<div class="flex items-start gap-2 mb-2">
+            <span class="text-[11px] font-bold text-cyan-300 bg-cyan-950/60 border border-cyan-800/60 rounded px-1.5 py-0.5 mt-0.5">${esc(it.id.toUpperCase())}</span>
+            <span class="text-[11px] text-slate-500 mt-1">${esc(it.topic || '')}</span><span class="flex-1"></span>${pointsBadge(it)}</div>`;
+    }
+
+    function renderRubric(it) {
+        if (!state.submitted || !it.rubric) return '';
+        const ticks = state.self[it.id] || {};
+        return `<div class="mt-3 rounded-xl border border-violet-700/50 bg-violet-950/20 p-3">
+            <div class="text-xs font-bold text-violet-300 mb-1.5">✍️ Tự chấm theo rubric (so với đáp án mẫu)</div>
+            ${it.rubric.map((r, i) => `<label class="flex items-start gap-2 text-xs text-slate-300 py-0.5 cursor-pointer">
+                <input type="checkbox" class="mt-0.5" data-action="tick" data-item="${it.id}" data-idx="${i}" ${ticks[i] ? 'checked' : ''}>
+                <span class="flex-1">${inlineMd(r.t)}</span><span class="font-mono text-violet-300">+${fmtPts(r.p)}</span></label>`).join('')}
+        </div>`;
+    }
+
+    const modelBox = (title, body, open = true) => `<details class="mt-3 rounded-xl border border-emerald-700/40 bg-emerald-950/15 p-3" ${open ? 'open' : ''}>
+        <summary class="cursor-pointer text-xs font-bold text-emerald-300">${title}</summary><div class="text-xs text-slate-300 leading-relaxed mt-2">${md(body)}</div></details>`;
+
+    function renderItem(it) {
+        const dis = state.submitted ? 'disabled' : '';
+        const a = state.answers[it.id];
+        if (it.type === 'section') {
+            return `<div class="pt-2 border-t border-slate-800/80"><h3 class="text-sm font-extrabold text-violet-300">${esc(it.title)}</h3>
+                ${it.md ? `<div class="text-xs text-slate-300 leading-relaxed">${md(it.md)}</div>` : ''}
+                ${(it.artifacts || []).map(renderArtifact).join('')}</div>`;
+        }
+        let body = '';
+        if (it.type === 'mcq') {
+            const order = state.order[it.id] || it.options.map((_, i) => i);
+            body = `<div class="space-y-1.5">${order.map((oi, k) => {
+                let cls = 'border-slate-700 hover:border-cyan-600/60';
+                if (state.submitted) cls = oi === it.answer ? 'border-emerald-500/80 bg-emerald-950/30' : a === oi ? 'border-rose-500/80 bg-rose-950/30' : 'border-slate-800 opacity-70';
+                else if (a === oi) cls = 'border-cyan-500 bg-cyan-950/30';
+                return `<label class="flex items-start gap-2 p-2 rounded-lg border ${cls} cursor-pointer text-sm text-slate-200">
+                    <input type="radio" name="vcs-${it.id}" class="mt-1" data-action="mcq" data-item="${it.id}" data-opt="${oi}" ${a === oi ? 'checked' : ''} ${dis}>
+                    <span><b class="text-cyan-300 mr-1">${LETTERS[k]}.</b>${inlineMd(it.options[oi])}</span></label>`;
+            }).join('')}</div>${state.submitted ? modelBox('💡 Giải thích', it.explain) : ''}`;
+        } else if (it.type === 'input') {
+            const ok = state.submitted ? checkInput(it, a) : null;
+            body = `<input type="text" class="vcs-in w-full ${ok === null ? '' : ok ? '!border-emerald-500' : '!border-rose-500'}" data-field="answer" data-item="${it.id}" value="${esc(a || '')}" placeholder="${esc(it.placeholder || 'Nhập đáp án')}" ${dis}>
+                ${state.submitted ? modelBox(`${ok ? '✅' : '❌'} Đáp án: ${esc(it.answerText)}`, it.explain) : ''}`;
+        } else if (it.type === 'short') {
+            body = `${!state.submitted && it.template ? `<button class="btn-secondary text-[11px] py-1 px-2 mb-1.5" data-action="template" data-item="${it.id}">↳ Chèn khung: Kết luận → Bằng chứng → Khắc phục</button>` : ''}
+                <textarea class="vcs-ta w-full h-48" data-field="answer" data-item="${it.id}" placeholder="Trả lời như phỏng vấn: ngắn gọn, có bằng chứng, có khắc phục." ${dis}>${esc(a || '')}</textarea>
+                ${state.submitted ? modelBox('📘 Đáp án mẫu', it.model) + renderRubric(it) : ''}`;
+        } else if (it.type === 'codebug') {
+            const v = a || {};
+            const sel = v.lines || [];
+            const code = it.code.split('\n').map((l, i) => {
+                const n = i + 1;
+                let cls = sel.includes(n) ? 'vcs-sel' : '';
+                if (state.submitted) {
+                    if (it.bugLines.includes(n)) cls = sel.includes(n) ? 'vcs-good' : 'vcs-miss';
+                    else if (sel.includes(n)) cls = it.okLines.includes(n) ? 'vcs-sel' : 'vcs-bad';
+                }
+                return `<div class="vcs-codeline ${cls}" ${state.submitted ? '' : `data-action="line" data-item="${it.id}" data-line="${n}"`}><span class="vcs-ln">${n}</span>${esc(l) || ' '}</div>`;
+            }).join('');
+            body = `<div class="text-sm font-semibold text-slate-100 mb-1">${esc(it.title)}</div>
+                <div class="text-[11px] text-slate-400 mb-1">👆 Bấm vào số dòng/dòng code để chọn dòng gây lỗi (${it.linePoints}đ tự động).${state.submitted ? ' Xanh = đúng, vàng = bỏ sót, đỏ = chọn sai.' : ''}</div>
+                <div class="vcs-pre vcs-codebox">${code}</div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-2 mt-2">
+                    <textarea class="vcs-ta vcs-codearea h-36" data-field="payload" data-item="${it.id}" placeholder="Payload khai thác minh họa + giải thích" ${dis}>${esc(v.payload || '')}</textarea>
+                    <textarea class="vcs-ta vcs-codearea h-36" data-field="fix" data-item="${it.id}" placeholder="Viết lại đoạn code đã vá" ${dis}>${esc(v.fix || '')}</textarea>
+                </div>
+                ${state.submitted ? modelBox('📘 Root cause · Payload · Bản vá mẫu', it.model) + renderRubric(it) : ''}`;
+        } else if (it.type === 'script') {
+            const v = a || {};
+            body = `<textarea class="vcs-ta vcs-codearea w-full h-80" data-field="code" data-item="${it.id}" spellcheck="false" placeholder="#!/usr/bin/env python3&#10;# Viết script của bạn ở đây (Tab = 4 dấu cách)" ${dis}>${esc(v.code || '')}</textarea>
+                <div class="mt-3 rounded-xl border border-slate-700 p-3 bg-slate-950/50">
+                    <div class="text-xs font-bold text-slate-200 mb-1">🧪 Kiểm tra report.json (chạy script trên máy rồi dán kết quả)</div>
+                    <textarea class="vcs-ta vcs-codearea w-full h-32" data-field="report" data-item="${it.id}" spellcheck="false" placeholder='{"summary": {...}, "flagged_ips": [...], ...}'>${esc(v.report || '')}</textarea>
+                    <button class="btn-secondary text-xs py-1 px-2.5 mt-1.5" data-action="check-report" data-item="${it.id}">Đối chiếu với đáp án</button>
+                    <div class="vcs-report-out mt-2"></div>
+                </div>
+                ${state.submitted ? modelBox('📘 Lời giải tham khảo & kết quả kỳ vọng', it.model, false) + renderRubric(it) : ''}`;
+        }
+        return `<div class="rounded-2xl border border-slate-800 bg-slate-900/40 p-3 sm:p-4" id="vcs-item-${it.id}">
+            ${itemHead(it)}<div class="text-sm text-slate-200 leading-relaxed mb-2">${md(it.q)}</div>${body}</div>`;
+    }
+
+    // ---------------------------------------------------------------- timer
+    function tick() {
+        if (!state || !root) return;
+        const clock = document.getElementById('vcs-clock');
+        if (!clock) return;
+        if (state.submitted) {
+            clock.textContent = '✔ ' + fmtClock(usedSec());
+            clock.className = clock.className.replace(/text-\S+/g, '') + ' text-emerald-300';
+            return;
+        }
+        if (state.mode === 'timed') {
+            const left = remaining();
+            clock.textContent = fmtClock(left);
+            clock.classList.toggle('text-rose-400', left <= 600);
+            clock.classList.toggle('animate-pulse', left <= 300);
+            clock.classList.toggle('text-slate-100', left > 600);
+            const now = document.getElementById('vcs-now');
+            if (now) now.style.left = `${Math.min(100, ((Date.now() - state.startedAt) / 1000 / state.durationSec) * 100)}%`;
+            if (left <= 0) {
+                toast('⏰ Hết 120 phút – bài đã được tự động nộp.', 'warn');
+                submit(true);
+            }
+        } else {
+            clock.textContent = '⏱ ' + fmtClock((Date.now() - state.startedAt) / 1000);
+        }
+    }
+
+    function startTimer() { stopTimer(); if (!state.submitted) timerId = setInterval(tick, 1000); }
+    function stopTimer() { if (timerId) clearInterval(timerId); timerId = null; }
+
+    function submit(force) {
+        if (!force) {
+            const unanswered = allItems(exam).filter(gradable).filter((it) => !isAnswered(it)).length;
+            if (!confirm(`Nộp bài?${unanswered ? `\nCòn ${unanswered} câu chưa trả lời.` : ''}\nSau khi nộp bạn sẽ xem đáp án và tự chấm phần tự luận.`)) return;
+        }
+        state.submitted = true;
+        state.submittedAt = state.mode === 'timed' ? Math.min(Date.now(), state.startedAt + state.durationSec * 1000) : Date.now();
+        saveState(true);
+        stopTimer();
+        renderExam();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function saveHistory() {
+        const sum = scoreSummary();
+        const hist = readJSON(LS_HIST, []);
+        const entry = {
+            attemptId: state.attemptId, examId: exam.id, short: exam.short, mode: state.mode, submittedAt: state.submittedAt,
+            usedSec: usedSec(), score: sum.total, parts: sum.parts.map((p) => ({ id: p.id, score: p.score, max: p.max })),
+        };
+        const i = hist.findIndex((h) => h.attemptId === state.attemptId);
+        if (i >= 0) hist[i] = entry; else hist.push(entry);
+        writeJSON(LS_HIST, hist.slice(-100));
+        state.savedToHistory = true;
+        saveState(true);
+        toast(`Đã lưu: ${fmtPts(sum.total)}/100 điểm`, 'ok');
+        renderExam();
+    }
+
+    // ---------------------------------------------------------------- events
+    function onClick(e) {
+        const t = e.target.closest('[data-action]');
+        if (!t || !root.contains(t)) return;
+        const act = t.dataset.action;
+        const id = t.dataset.item;
+        switch (act) {
+            case 'start': return startExam(t.dataset.exam, t.dataset.mode);
+            case 'resume': return resumeExam(t.dataset.exam);
+            case 'home': saveState(true); return renderHome();
+            case 'clear-history':
+                if (confirm('Xóa toàn bộ lịch sử thi thử VCS?')) { writeJSON(LS_HIST, []); renderHome(); }
+                return;
+            case 'part':
+                state.part = t.dataset.part; saveState(); renderExam(); window.scrollTo({ top: 0 }); return;
+            case 'submit': return submit(false);
+            case 'restart':
+                if (confirm('Bắt đầu lượt làm mới cho đề này? (Kết quả hiện tại sẽ mất nếu chưa lưu)')) { state = newState(exam, state.mode); saveState(true); renderExam(); }
+                return;
+            case 'save-history': return saveHistory();
+            case 'toggle-notes':
+                state.notesOpen = !state.notesOpen; document.getElementById('vcs-notes').classList.toggle('hidden', !state.notesOpen); saveState(); return;
+            case 'download': return download(exam.artifacts[t.dataset.art]);
+            case 'toggle-viewer': {
+                const box = t.closest('.vcs-artifact');
+                const v = box.querySelector('.vcs-viewer');
+                v.classList.toggle('hidden');
+                if (!v.classList.contains('hidden') && !v.dataset.ready) { v.dataset.ready = '1'; refreshViewer(box); }
+                return;
+            }
+            case 'template': {
+                const ta = root.querySelector(`textarea[data-item="${id}"][data-field="answer"]`);
+                const it = allItems(exam).find((x) => x.id === id);
+                ta.value = (ta.value ? ta.value + '\n\n' : '') + it.template;
+                state.answers[id] = ta.value; saveState(); ta.focus();
+                return;
+            }
+            case 'line': {
+                if (state.submitted) return;
+                const n = Number(t.dataset.line);
+                const v = state.answers[id] || (state.answers[id] = {});
+                v.lines = v.lines || [];
+                v.lines = v.lines.includes(n) ? v.lines.filter((x) => x !== n) : v.lines.concat(n).sort((x, y) => x - y);
+                t.classList.toggle('vcs-sel');
+                saveState();
+                return;
+            }
+            case 'check-report': {
+                const it = allItems(exam).find((x) => x.id === id);
+                const ta = root.querySelector(`textarea[data-item="${id}"][data-field="report"]`);
+                t.parentElement.querySelector('.vcs-report-out').innerHTML = ta.value.trim() ? checkReport(it, ta.value) : '<div class="text-xs text-slate-400">Dán nội dung report.json trước.</div>';
+                return;
+            }
+            default:
+        }
+    }
+
+    function onChange(e) {
+        const t = e.target;
+        if (t.dataset.action === 'mcq' && !state.submitted) {
+            state.answers[t.dataset.item] = Number(t.dataset.opt);
+            saveState();
+            const box = document.getElementById('vcs-item-' + t.dataset.item);
+            if (box) box.outerHTML = renderItem(allItems(exam).find((x) => x.id === t.dataset.item));
+        } else if (t.dataset.action === 'tick') {
+            const s = state.self[t.dataset.item] || (state.self[t.dataset.item] = {});
+            s[t.dataset.idx] = t.checked;
+            saveState(true);
+            renderExamKeepScroll();
+        }
+    }
+
+    function renderExamKeepScroll() {
+        const y = window.scrollY;
+        const open = [...root.querySelectorAll('details')].map((d) => d.open);
+        renderExam();
+        root.querySelectorAll('details').forEach((d, i) => { if (open[i] !== undefined) d.open = open[i]; });
+        window.scrollTo({ top: y });
+    }
+
+    function onInput(e) {
+        const t = e.target;
+        if (t.classList.contains('vcs-filter')) return refreshViewer(t.closest('.vcs-artifact'));
+        if (!state || !t.dataset.field) return;
+        const f = t.dataset.field;
+        if (f === 'notes') { state.notes = t.value; return saveState(); }
+        const id = t.dataset.item;
+        if (f === 'answer') state.answers[id] = t.value;
+        else {
+            const v = state.answers[id] && typeof state.answers[id] === 'object' ? state.answers[id] : (state.answers[id] = {});
+            v[f] = t.value;
+        }
+        saveState();
+    }
+
+    function onKeyDown(e) {
+        const t = e.target;
+        if (e.key === 'Tab' && !e.shiftKey && t.classList && t.classList.contains('vcs-codearea') && !t.disabled) {
+            e.preventDefault();
+            const s = t.selectionStart;
+            t.setRangeText('    ', s, t.selectionEnd, 'end');
+            t.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+    }
+
+    // ---------------------------------------------------------------- boot
+    function init() {
+        if (root) return;
+        root = document.getElementById('vcs-root');
+        if (!root) return;
+        root.addEventListener('click', onClick);
+        root.addEventListener('change', onChange);
+        root.addEventListener('input', (e) => (e.target.classList.contains('vcs-invert') ? refreshViewer(e.target.closest('.vcs-artifact')) : onInput(e)));
+        root.addEventListener('keydown', onKeyDown);
+        loadData(renderHome);
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const tab = document.querySelector('.nav-tab[data-target="tab-vcs"]');
+        if (tab) tab.addEventListener('click', init);
+        const sec = document.getElementById('section-vcs');
+        if (sec && !sec.classList.contains('hidden')) init();
+    });
+
+    window.vcsExam = { init, _md: md, _checkInput: checkInput };
+})();

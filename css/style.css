@@ -1277,3 +1277,22 @@ html, body {
 
 
 
+
+/* ===================== VCS mock exam ===================== */
+.vcs-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85em; padding: 0.05rem 0.35rem; border-radius: 0.35rem; background: rgba(15, 23, 42, 0.9); border: 1px solid rgba(51, 65, 85, 0.8); color: #67e8f9; word-break: break-word; }
+.vcs-pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.5; background: rgba(2, 6, 23, 0.85); border: 1px solid rgba(51, 65, 85, 0.7); border-radius: 0.75rem; padding: 0.6rem 0.75rem; overflow-x: auto; color: #e2e8f0; white-space: pre; margin: 0.4rem 0; }
+.vcs-ln { display: inline-block; min-width: 2.6em; margin-right: 0.8em; text-align: right; color: #475569; user-select: none; }
+.vcs-codebox { padding: 0.4rem 0; }
+.vcs-codeline { padding: 0 0.75rem; cursor: pointer; border-left: 3px solid transparent; }
+.vcs-codeline:hover { background: rgba(34, 211, 238, 0.08); }
+.vcs-codeline.vcs-sel { background: rgba(34, 211, 238, 0.16); border-left-color: #22d3ee; }
+.vcs-codeline.vcs-good { background: rgba(16, 185, 129, 0.18); border-left-color: #10b981; }
+.vcs-codeline.vcs-miss { background: rgba(245, 158, 11, 0.16); border-left-color: #f59e0b; }
+.vcs-codeline.vcs-bad { background: rgba(244, 63, 94, 0.18); border-left-color: #f43f5e; }
+.vcs-ta, .vcs-in { background: rgba(2, 6, 23, 0.75); border: 1px solid rgba(71, 85, 105, 0.8); border-radius: 0.6rem; padding: 0.5rem 0.65rem; color: #e2e8f0; font-size: 13px; outline: none; }
+.vcs-ta:focus, .vcs-in:focus { border-color: #22d3ee; box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.15); }
+.vcs-ta:disabled, .vcs-in:disabled { opacity: 0.85; }
+.vcs-codearea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; tab-size: 4; white-space: pre; }
+.vcs-table { width: 100%; border-collapse: collapse; font-size: 12px; color: #cbd5e1; }
+.vcs-table th, .vcs-table td { border: 1px solid rgba(51, 65, 85, 0.7); padding: 0.35rem 0.55rem; text-align: left; vertical-align: top; }
+.vcs-table th { background: rgba(15, 23, 42, 0.9); color: #e2e8f0; font-weight: 700; }

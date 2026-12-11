@@ -1,0 +1,128 @@
+{
+  "summary": {
+    "total_lines": 2446,
+    "parsed": 2409,
+    "malformed": 37,
+    "threshold": 20,
+    "window_seconds": 60
+  },
+  "flagged_ips": [
+    {
+      "ip": "198.51.100.23",
+      "max_errors_in_window": 98,
+      "window_start": "2026-12-08T03:06:10Z",
+      "total_errors": 98
+    },
+    {
+      "ip": "203.0.113.50",
+      "max_errors_in_window": 27,
+      "window_start": "2026-12-08T03:12:11Z",
+      "total_errors": 74
+    },
+    {
+      "ip": "192.0.2.77",
+      "max_errors_in_window": 26,
+      "window_start": "2026-12-08T03:20:48Z",
+      "total_errors": 26
+    }
+  ],
+  "suspicious_endpoints": [
+    {
+      "path": "/api/login",
+      "errors": 74,
+      "status_counts": {
+        "401": 74
+      }
+    },
+    {
+      "path": "/.env",
+      "errors": 46,
+      "status_counts": {
+        "404": 46
+      }
+    },
+    {
+      "path": "/.git/config",
+      "errors": 45,
+      "status_counts": {
+        "403": 45
+      }
+    },
+    {
+      "path": "/",
+      "errors": 26,
+      "status_counts": {
+        "401": 9,
+        "404": 15,
+        "500": 2
+      }
+    },
+    {
+      "path": "/admin/export",
+      "errors": 26,
+      "status_counts": {
+        "403": 26
+      }
+    },
+    {
+      "path": "/static/js/app.js",
+      "errors": 26,
+      "status_counts": {
+        "401": 7,
+        "404": 16,
+        "500": 3
+      }
+    },
+    {
+      "path": "/api/v1/items",
+      "errors": 23,
+      "status_counts": {
+        "401": 3,
+        "404": 15,
+        "500": 5
+      }
+    },
+    {
+      "path": "/search.php",
+      "errors": 22,
+      "status_counts": {
+        "401": 4,
+        "404": 16,
+        "500": 2
+      }
+    },
+    {
+      "path": "/cart.php",
+      "errors": 21,
+      "status_counts": {
+        "401": 4,
+        "404": 17
+      }
+    },
+    {
+      "path": "/category.php",
+      "errors": 21,
+      "status_counts": {
+        "401": 4,
+        "404": 16,
+        "500": 1
+      }
+    },
+    {
+      "path": "/wp-login.php",
+      "errors": 21,
+      "status_counts": {
+        "404": 21
+      }
+    },
+    {
+      "path": "/product.php",
+      "errors": 20,
+      "status_counts": {
+        "401": 5,
+        "404": 12,
+        "500": 3
+      }
+    }
+  ]
+}

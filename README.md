@@ -108,3 +108,13 @@ MMT/
 ├── build_enhanced_dataset.py     # Script tự động trích xuất, chuẩn hóa & tạo lý thuyết
 └── extract_quiz.py               # Kịch bản trích xuất PDF gốc
 ```
+
+---
+
+## 🛡️ Thi thử VCS – An ninh mạng / Network Security (120 phút · 100 điểm)
+Tab **🛡️ Thi VCS**: 3 đề đầy đủ 4 phần (Nền tảng 25đ · PCAP & Log 30đ · Code/Config review 25đ · Scripting 20đ).
+- **Đề 01** ShopX: SYN scan, SSH brute force, DNS tunnel base32, SQLi → privesc sudo find → backdoor UID 0.
+- **Đề 02** HR Portal: Connect scan, FTP brute force, DNS C2 hex, LFI → sudo vim → persistence.
+- **Đề 03** Network Security (sát JD VCS): Xmas scan, ARP spoofing MITM, SYN flood, HTTP flood, WAF OWASP CRS (FP/FN), iptables/Nginx anti-DDoS, BGP RTBH/Flowspec.
+- PCAP thật (mở bằng Wireshark), log tải về/lọc regex trong trang; chấm tự động MCQ/điền đáp án/chọn dòng lỗi, tự chấm rubric cho tự luận; kiểm tra `report.json` của script Phần 4.
+- Sinh lại dữ liệu: `python3 tools/vcs/build_vcs_exam.py` (lời giải tham khảo ở `tools/vcs/solutions/`).

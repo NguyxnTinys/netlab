@@ -1,0 +1,46 @@
+Dec  8 09:00:01 shopx-web01 CRON[2200]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  8 09:00:02 shopx-web01 CRON[2200]: pam_unix(cron:session): session closed for user root
+Dec  8 09:02:44 shopx-web01 sshd[2301]: Accepted publickey for sysadmin from 10.0.5.20 port 50412 ssh2: ED25519 SHA256:q3Vt8m1kZxR0b5o9YxE1hYlq2c1h9xQ4pVbTn6c7JkA
+Dec  8 09:02:44 shopx-web01 sshd[2301]: pam_unix(sshd:session): session opened for user sysadmin(uid=1000) by (uid=0)
+Dec  8 09:03:10 shopx-web01 sudo: sysadmin : TTY=pts/0 ; PWD=/home/sysadmin ; USER=root ; COMMAND=/usr/bin/apt update
+Dec  8 09:03:10 shopx-web01 sudo: pam_unix(sudo:session): session opened for user root(uid=0) by sysadmin(uid=1000)
+Dec  8 09:03:41 shopx-web01 sudo: pam_unix(sudo:session): session closed for user root
+Dec  8 09:05:05 shopx-web01 sshd[2400]: Failed password for root from 103.75.190.12 port 40100 ssh2
+Dec  8 09:05:12 shopx-web01 sshd[2401]: Failed password for root from 103.75.190.12 port 40101 ssh2
+Dec  8 09:05:17 shopx-web01 sshd[2402]: Invalid user admin from 103.75.190.12 port 40102
+Dec  8 09:05:19 shopx-web01 sshd[2402]: Failed password for invalid user admin from 103.75.190.12 port 40102 ssh2
+Dec  8 09:05:24 shopx-web01 sshd[2403]: Invalid user ubuntu from 103.75.190.12 port 40103
+Dec  8 09:05:26 shopx-web01 sshd[2403]: Failed password for invalid user ubuntu from 103.75.190.12 port 40103 ssh2
+Dec  8 09:05:33 shopx-web01 sshd[2404]: Failed password for root from 103.75.190.12 port 40104 ssh2
+Dec  8 09:05:38 shopx-web01 sshd[2405]: Invalid user test from 103.75.190.12 port 40105
+Dec  8 09:05:40 shopx-web01 sshd[2405]: Failed password for invalid user test from 103.75.190.12 port 40105 ssh2
+Dec  8 09:05:45 shopx-web01 sshd[2406]: Invalid user oracle from 103.75.190.12 port 40106
+Dec  8 09:05:47 shopx-web01 sshd[2406]: Failed password for invalid user oracle from 103.75.190.12 port 40106 ssh2
+Dec  8 09:05:54 shopx-web01 sshd[2407]: Failed password for root from 103.75.190.12 port 40107 ssh2
+Dec  8 09:10:01 shopx-web01 CRON[2270]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  8 09:10:02 shopx-web01 CRON[2270]: pam_unix(cron:session): session closed for user root
+Dec  8 09:20:01 shopx-web01 CRON[2340]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  8 09:20:02 shopx-web01 CRON[2340]: pam_unix(cron:session): session closed for user root
+Dec  8 09:30:01 shopx-web01 CRON[2410]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  8 09:30:02 shopx-web01 CRON[2410]: pam_unix(cron:session): session closed for user root
+Dec  8 09:30:58 shopx-web01 sshd[3120]: Invalid user admin from 45.137.21.9 port 51490
+Dec  8 09:31:02 shopx-web01 sshd[3120]: Failed password for invalid user admin from 45.137.21.9 port 51490 ssh2
+Dec  8 09:31:20 shopx-web01 sshd[3125]: Failed password for deploy from 45.137.21.9 port 51511 ssh2
+Dec  8 09:31:41 shopx-web01 sshd[3131]: Accepted password for deploy from 45.137.21.9 port 51522 ssh2
+Dec  8 09:31:41 shopx-web01 sshd[3131]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by (uid=0)
+Dec  8 09:31:42 shopx-web01 systemd-logind[612]: New session 57 of user deploy.
+Dec  8 09:32:15 shopx-web01 sudo: deploy : TTY=pts/1 ; PWD=/home/deploy ; USER=root ; COMMAND=list
+Dec  8 09:32:40 shopx-web01 sudo: deploy : TTY=pts/1 ; PWD=/home/deploy ; USER=root ; COMMAND=/usr/bin/find /home/deploy -maxdepth 0 -exec /bin/sh -p ; -quit
+Dec  8 09:32:40 shopx-web01 sudo: pam_unix(sudo:session): session opened for user root(uid=0) by deploy(uid=1001)
+Dec  8 09:33:12 shopx-web01 groupadd[3187]: group added to /etc/group: name=sysupdate, GID=1005
+Dec  8 09:33:12 shopx-web01 useradd[3188]: new user: name=sysupdate, UID=0, GID=1005, home=/home/sysupdate, shell=/bin/bash, from=/dev/pts/1
+Dec  8 09:33:20 shopx-web01 passwd[3195]: pam_unix(passwd:chauthtok): password changed for sysupdate
+Dec  8 09:34:02 shopx-web01 sshd[3131]: Received disconnect from 45.137.21.9 port 51522:11: disconnected by user
+Dec  8 09:34:02 shopx-web01 sshd[3131]: pam_unix(sshd:session): session closed for user deploy
+Dec  8 09:40:01 shopx-web01 CRON[2480]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  8 09:40:02 shopx-web01 CRON[2480]: pam_unix(cron:session): session closed for user root
+Dec  8 09:47:55 shopx-web01 sshd[3402]: Accepted password for sysupdate from 45.137.21.9 port 52210 ssh2
+Dec  8 09:47:55 shopx-web01 sshd[3402]: pam_unix(sshd:session): session opened for user sysupdate(uid=0) by (uid=0)
+Dec  8 09:48:02 shopx-web01 sshd[2302]: pam_unix(sshd:session): session closed for user sysadmin
+Dec  8 09:50:01 shopx-web01 CRON[2550]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)
+Dec  8 09:50:02 shopx-web01 CRON[2550]: pam_unix(cron:session): session closed for user root

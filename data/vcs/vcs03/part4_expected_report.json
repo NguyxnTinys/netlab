@@ -1,0 +1,108 @@
+{
+  "summary": {
+    "total_lines": 3442,
+    "parsed": 3409,
+    "malformed": 33,
+    "threshold": 100,
+    "window_seconds": 60
+  },
+  "flagged_ips": [
+    {
+      "ip": "45.142.212.17",
+      "max_errors_in_window": 157,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 157
+    },
+    {
+      "ip": "45.142.212.140",
+      "max_errors_in_window": 156,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 156
+    },
+    {
+      "ip": "103.97.125.23",
+      "max_errors_in_window": 153,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 153
+    },
+    {
+      "ip": "103.97.125.11",
+      "max_errors_in_window": 150,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 150
+    },
+    {
+      "ip": "103.97.125.59",
+      "max_errors_in_window": 150,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 150
+    },
+    {
+      "ip": "45.142.212.88",
+      "max_errors_in_window": 150,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 150
+    },
+    {
+      "ip": "45.142.212.101",
+      "max_errors_in_window": 145,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 145
+    },
+    {
+      "ip": "45.142.212.6",
+      "max_errors_in_window": 145,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 145
+    },
+    {
+      "ip": "103.97.125.48",
+      "max_errors_in_window": 141,
+      "window_start": "2026-12-10T08:10:00Z",
+      "total_errors": 141
+    },
+    {
+      "ip": "103.97.125.37",
+      "max_errors_in_window": 132,
+      "window_start": "2026-12-10T08:10:01Z",
+      "total_errors": 132
+    },
+    {
+      "ip": "194.180.48.77",
+      "max_errors_in_window": 110,
+      "window_start": "2026-12-10T08:24:32Z",
+      "total_errors": 110
+    }
+  ],
+  "suspicious_endpoints": [
+    {
+      "path": "/search",
+      "errors": 962,
+      "status_counts": {
+        "429": 501,
+        "502": 228,
+        "504": 233
+      }
+    },
+    {
+      "path": "/login",
+      "errors": 79,
+      "status_counts": {
+        "429": 79
+      }
+    }
+  ],
+  "blocklist": [
+    "45.142.212.17",
+    "45.142.212.140",
+    "103.97.125.23",
+    "103.97.125.11",
+    "103.97.125.59",
+    "45.142.212.88",
+    "45.142.212.101",
+    "45.142.212.6",
+    "103.97.125.48",
+    "103.97.125.37",
+    "194.180.48.77"
+  ]
+}

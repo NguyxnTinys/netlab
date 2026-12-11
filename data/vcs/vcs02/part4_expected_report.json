@@ -1,0 +1,104 @@
+{
+  "summary": {
+    "total_lines": 2296,
+    "parsed": 2255,
+    "malformed": 41,
+    "threshold": 20,
+    "window_seconds": 60
+  },
+  "flagged_ips": [
+    {
+      "ip": "91.240.118.172",
+      "max_errors_in_window": 124,
+      "window_start": "2026-12-09T03:05:06Z",
+      "total_errors": 160
+    },
+    {
+      "ip": "185.191.171.4",
+      "max_errors_in_window": 45,
+      "window_start": "2026-12-09T03:15:00Z",
+      "total_errors": 45
+    },
+    {
+      "ip": "45.9.20.11",
+      "max_errors_in_window": 30,
+      "window_start": "2026-12-09T03:24:45Z",
+      "total_errors": 30
+    }
+  ],
+  "suspicious_endpoints": [
+    {
+      "path": "/api/employee",
+      "errors": 185,
+      "status_counts": {
+        "401": 4,
+        "403": 111,
+        "404": 67,
+        "500": 3
+      }
+    },
+    {
+      "path": "/api/login",
+      "errors": 78,
+      "status_counts": {
+        "401": 55,
+        "403": 3,
+        "404": 17,
+        "500": 3
+      }
+    },
+    {
+      "path": "/search",
+      "errors": 39,
+      "status_counts": {
+        "401": 15,
+        "403": 4,
+        "404": 17,
+        "500": 3
+      }
+    },
+    {
+      "path": "/api/upload",
+      "errors": 30,
+      "status_counts": {
+        "500": 30
+      }
+    },
+    {
+      "path": "/download.php",
+      "errors": 30,
+      "status_counts": {
+        "401": 10,
+        "403": 5,
+        "404": 11,
+        "500": 4
+      }
+    },
+    {
+      "path": "/",
+      "errors": 29,
+      "status_counts": {
+        "401": 8,
+        "403": 3,
+        "404": 16,
+        "500": 2
+      }
+    },
+    {
+      "path": "/assets/app.js",
+      "errors": 21,
+      "status_counts": {
+        "401": 12,
+        "403": 1,
+        "404": 8
+      }
+    },
+    {
+      "path": "/api/healthz",
+      "errors": 20,
+      "status_counts": {
+        "404": 20
+      }
+    }
+  ]
+}
