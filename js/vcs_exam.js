@@ -7,7 +7,7 @@
     'use strict';
 
     const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_2';
-    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261211_1';
+    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261211_2';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
     const LS_HIST = 'vcs_exam_history_v1';
@@ -39,9 +39,13 @@
     };
 
     function inlineMd(t) {
-        return String(t).split('`').map((seg, i) => (i % 2
-            ? `<code class="vcs-code">${esc(seg)}</code>`
-            : esc(seg).replace(/\*\*([^*]+)\*\*/g, '<strong class="text-slate-100">$1</strong>'))).join('');
+        // tách `code` ra placeholder trước để **đậm** có thể bao quanh code
+        const codes = [];
+        const body = String(t).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+        return esc(body)
+            .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-slate-100">$1</strong>')
+            .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s.,;:)!?]|$)/g, '$1<em>$2</em>')
+            .replace(/\u0000(\d+)\u0000/g, (_, n) => `<code class="vcs-code">${esc(codes[n])}</code>`);
     }
 
     function md(src) {
@@ -70,17 +74,33 @@
                 const rows = [];
                 for (; i < lines.length && /^\|/.test(lines[i]); i++) rows.push(lines[i]);
                 i--;
-                const cells = (r) => r.replace(/^\||\|$/g, '').split('|').map((c) => c.trim());
+                const cells = (r) => { // tách ô, bỏ qua | nằm trong `code` hoặc được escape \|
+                    const src = r.trim().replace(/^\|/, '').replace(/\|$/, '');
+                    const out = []; let cur = '', code = false;
+                    for (let k = 0; k < src.length; k++) {
+                        const ch = src[k];
+                        if (ch === '\\' && src[k + 1] === '|') { cur += '|'; k++; continue; }
+                        if (ch === '`') code = !code;
+                        if (ch === '|' && !code) { out.push(cur.trim()); cur = ''; } else cur += ch;
+                    }
+                    out.push(cur.trim());
+                    return out;
+                };
                 const body = rows.filter((r) => !/^\|[\s:-]+\|/.test(r) || /[a-z0-9]/i.test(r.replace(/[|:\s-]/g, '')));
                 html += '<div class="overflow-x-auto my-2"><table class="vcs-table">' + body.map((r, ri) =>
                     `<tr>${cells(r).map((c) => (ri === 0 ? `<th>${inlineMd(c)}</th>` : `<td>${inlineMd(c)}</td>`)).join('')}</tr>`).join('') + '</table></div>';
             } else if (/^\s*(-|\d+\.)\s/.test(line)) {
                 flush();
                 const ordered = /^\s*\d+\./.test(line);
-                const items = [];
-                for (; i < lines.length && /^\s*(-|\d+\.)\s/.test(lines[i]); i++) items.push(lines[i].replace(/^\s*(-|\d+\.)\s/, ''));
+                const items = []; // mục con thụt lề (≥2 dấu cách) lồng vào mục cha gần nhất
+                for (; i < lines.length && /^\s*(-|\d+\.)\s/.test(lines[i]); i++) {
+                    const t = lines[i].replace(/^\s*(-|\d+\.)\s/, '');
+                    if (/^\s{2,}/.test(lines[i]) && items.length) items[items.length - 1].sub.push(t);
+                    else items.push({ t, sub: [] });
+                }
                 i--;
-                html += `<${ordered ? 'ol' : 'ul'} class="${ordered ? 'list-decimal' : 'list-disc'} pl-5 my-1.5 space-y-0.5">${items.map((t) => `<li>${inlineMd(t)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`;
+                html += `<${ordered ? 'ol' : 'ul'} class="${ordered ? 'list-decimal' : 'list-disc'} pl-5 my-1.5 space-y-0.5">${items.map((x) => `<li>${inlineMd(x.t)}${x.sub.length
+                    ? `<ul class="list-[circle] pl-5 mt-0.5 space-y-0.5">${x.sub.map((u) => `<li>${inlineMd(u)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`;
             } else if (!line.trim()) {
                 flush();
             } else {
