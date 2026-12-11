@@ -2,6 +2,12 @@
  * Bộ luyện tập VCS theo lộ trình: Chặng → Module → Bài học (lý thuyết → ví dụ mẫu → bài tập VD/VDC).
  * Dữ liệu: window.VCS_PRACTICE (js/vcs_practice_data.js, sinh bởi tools/vcs/build_vcs_exam.py).
  * Dùng chung #vcs-root và tiện ích của js/vcs_exam.js (md, viewer, checkInput).
+ *
+ * Thiết kế dựa trên tâm lý học học tập:
+ *  - Retrieval practice + spaced repetition (Leitner 1-3-7-16-35 ngày) + interleaving trong phiên ôn.
+ *  - Pretesting: đoán trước câu hỏi đầu bài học trước khi đọc lý thuyết.
+ *  - Cognitive load (Mayer): chế độ tập trung bỏ nền chuyển động/điều hướng, cột đọc ~70 ký tự, làm mờ phần không đọc.
+ *  - Free recall cuối module trước khi xem tóm tắt; "bước tiếp theo" rõ ràng, mục tiêu ngày & chuỗi ngày nhẹ nhàng.
  */
 (function () {
     'use strict';
@@ -12,18 +18,28 @@
     const D = () => window.VCS_PRACTICE;
     const LV_CLS = { TH: 'bg-sky-900/60 text-sky-200 border-sky-600/50', VD: 'bg-violet-900/60 text-violet-200 border-violet-600/50', VDC: 'bg-rose-900/60 text-rose-200 border-rose-600/50' };
     const TYPE = { mcq: 'Trắc nghiệm', multi: 'Chọn nhiều đáp án', input: 'Điền đáp án', short: 'Tự luận', codebug: 'Tìm dòng lỗi', pycode: 'Lập trình Python' };
+    const REVIEWABLE = new Set(['mcq', 'multi', 'input', 'codebug']);
+    const BOX_DAYS = [0, 1, 3, 7, 16, 35];
+    const DAILY_GOAL = 10;
+    const REVIEW_MAX = 15;
+    const POMO_FOCUS = 25 * 60e3;
+    const POMO_BREAK = 5 * 60e3;
     let bound = false;
     let cur = null;
     let pyReady = null;
     let st = null;
+    let IDX = null;
+    let observer = null;
+    let pomoTimer = null;
 
     const S = () => {
         if (!st) { try { st = JSON.parse(localStorage.getItem(LS)) || {}; } catch { st = {}; } }
-        ['done', 'ans', 'code', 'hint', 'shown', 'open'].forEach((k) => { st[k] = st[k] || {}; });
+        ['done', 'ans', 'code', 'hint', 'shown', 'open', 'srs', 'days'].forEach((k) => { st[k] = st[k] || {}; });
         return st;
     };
     const save = () => { try { localStorage.setItem(LS, JSON.stringify(S())); } catch { /* quota */ } };
     const strip = (h) => h.replace(/^<p class="my-1.5">|<\/p>$/g, '');
+    const dayKey = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
     // xáo phương án cố định theo id (đáp án gốc ở các index đầu)
     function order(it) {
@@ -42,19 +58,141 @@
     const items = (m) => m.lessons.flatMap((l) => l.items);
     const doneCount = (m) => items(m).filter((it) => S().done[it.id]).length;
     const lvBadge = (lv) => `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded border ${LV_CLS[lv]}" title="${X().esc(D().levels[lv])}">${lv}</span>`;
+    const lookup = (id) => {
+        if (!IDX) {
+            IDX = {};
+            D().modules.forEach((m) => m.lessons.forEach((l, li) => l.items.forEach((it) => { IDX[it.id] = { it, m, li }; })));
+        }
+        return IDX[id];
+    };
+    const itemOf = (id) => { const x = lookup(id); return x && x.it; };
+    const readMin = (les) => Math.max(1, Math.round((les.body + ' ' + (les.example || '')).split(/\s+/).length / 180));
+
+    // ------------------------------------------------------------ học tập: lặp lại ngắt quãng, nhật ký ngày
+    function logDay(it) {
+        const d = S().days[dayKey()] || (S().days[dayKey()] = []);
+        if (!d.includes(it.id)) d.push(it.id);
+    }
+    function grade(it, ok) {
+        logDay(it);
+        if (!REVIEWABLE.has(it.type)) return;
+        const r = S().srs[it.id] || { box: 0 };
+        if (ok) { r.box = Math.min(r.box + 1, BOX_DAYS.length - 1); r.due = Date.now() + BOX_DAYS[r.box] * 864e5; } else { r.box = 0; r.due = Date.now() + 10 * 60e3; r.lapses = (r.lapses || 0) + 1; }
+        S().srs[it.id] = r;
+    }
+    const dueList = () => {
+        const now = Date.now();
+        return Object.entries(S().srs).filter(([id, r]) => r.due <= now && lookup(id)).sort((a, b) => a[1].due - b[1].due).map(([id]) => lookup(id));
+    };
+    function interleave(list) { // trộn xoay vòng giữa các module
+        const groups = new Map();
+        list.forEach((x) => { if (!groups.has(x.m.id)) groups.set(x.m.id, []); groups.get(x.m.id).push(x); });
+        const qs = [...groups.values()], out = [];
+        while (qs.some((q) => q.length)) qs.forEach((q) => { if (q.length) out.push(q.shift()); });
+        return out;
+    }
+    function streak() {
+        const d = new Date();
+        if (!S().days[dayKey(d)]) d.setDate(d.getDate() - 1);
+        let n = 0;
+        while (S().days[dayKey(d)]) { n++; d.setDate(d.getDate() - 1); }
+        return n;
+    }
+    function nextUp() {
+        for (const m of D().modules) {
+            for (let li = 0; li < m.lessons.length; li++) {
+                const it = m.lessons[li].items.find((x) => !S().done[x.id]);
+                if (it) return { m, li, it };
+            }
+        }
+        return null;
+    }
+
+    // ------------------------------------------------------------ chế độ tập trung & pomodoro
+    function setFocus(on) {
+        document.body.classList.toggle('vcs-focus', !!on);
+        const b = document.getElementById('p-focus-btn');
+        if (b) b.innerHTML = on ? '✕ Thoát tập trung' : '🎯 Tập trung';
+    }
+    const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+    function pomoTick() {
+        const p = S().pomo;
+        const el = document.getElementById('p-pomo');
+        if (!p) { if (el) el.textContent = '🍅 25:00'; clearInterval(pomoTimer); pomoTimer = null; return; }
+        const left = p.endAt - Date.now();
+        if (left <= 0) {
+            if (p.phase === 'focus') {
+                S().pomo = { phase: 'break', endAt: Date.now() + POMO_BREAK };
+                X().toast('🍅 Hết 25 phút tập trung. Nghỉ 5 phút: đứng dậy, nhìn ra xa – đừng lướt mạng xã hội.', 'ok');
+            } else {
+                S().pomo = null;
+                X().toast('⏰ Hết giờ nghỉ – quay lại học. Bắt đầu bằng việc tự nhớ lại điều vừa học trước khi đọc tiếp.', 'info');
+            }
+            save();
+            return pomoTick();
+        }
+        if (el) el.textContent = `${p.phase === 'focus' ? '🍅' : '☕'} ${fmt(left)}`;
+    }
+    function pomoToggle() {
+        S().pomo = S().pomo ? null : { phase: 'focus', endAt: Date.now() + POMO_FOCUS };
+        save();
+        if (S().pomo && !pomoTimer) pomoTimer = setInterval(pomoTick, 1000);
+        pomoTick();
+    }
+    function headerTools() {
+        return `<button id="p-pomo" class="btn-secondary text-xs py-1.5 px-2.5 font-mono" data-action="p-pomo" title="Pomodoro: 25 phút tập trung / 5 phút nghỉ">🍅 25:00</button>
+            <button id="p-focus-btn" class="btn-secondary text-xs py-1.5 px-2.5" data-action="p-focus" title="Ẩn điều hướng & nền chuyển động, làm mờ phần không đọc (Esc để thoát)">${S().focus ? '✕ Thoát tập trung' : '🎯 Tập trung'}</button>`;
+    }
+    function spotlight() {
+        if (observer) observer.disconnect();
+        const secs = [...document.querySelectorAll('section.p-lesson')];
+        if (!secs.length || !('IntersectionObserver' in window)) return;
+        observer = new IntersectionObserver((ents) => {
+            ents.forEach((e) => { if (e.isIntersecting) { secs.forEach((s) => s.classList.remove('p-active')); e.target.classList.add('p-active'); } });
+        }, { rootMargin: '-30% 0px -60% 0px' });
+        secs.forEach((s) => observer.observe(s));
+        secs[0].classList.add('p-active');
+    }
 
     // ------------------------------------------------------------ home
     function homeSection() {
         bind();
+        setFocus(false);
         if (!D() || !D().stages) return '';
         const esc = X().esc;
         const all = D().modules.flatMap(items);
         const totalDone = all.filter((it) => S().done[it.id]).length;
+        const today = (S().days[dayKey()] || []).length;
+        const due = dueList().length;
+        const nx = nextUp();
+        const pct = Math.min(1, today / DAILY_GOAL);
+        const ring = `<svg viewBox="0 0 36 36" class="w-14 h-14 -rotate-90"><circle cx="18" cy="18" r="15.5" fill="none" stroke="#1e293b" stroke-width="4"/>
+            <circle cx="18" cy="18" r="15.5" fill="none" stroke="${pct >= 1 ? '#34d399' : '#22d3ee'}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${(pct * 97.4).toFixed(1)} 97.4"/></svg>`;
+        const dash = `<div class="grid gap-3 md:grid-cols-3">
+            <div class="rounded-xl border border-cyan-500/50 bg-gradient-to-br from-cyan-950/60 to-indigo-950/40 p-4 flex flex-col gap-2">
+                <div class="text-[11px] uppercase tracking-wider text-cyan-300 font-bold">▶ Bước tiếp theo</div>
+                ${nx ? `<div class="text-sm text-slate-100 font-semibold leading-snug">${nx.m.icon} ${esc(nx.m.title)}</div>
+                    <div class="text-xs text-slate-400">Bài học ${nx.li + 1}: ${esc(nx.m.lessons[nx.li].title)}</div>
+                    <button class="btn-primary text-sm py-2 px-3 mt-auto" data-action="p-continue">${totalDone ? 'Tiếp tục học' : 'Bắt đầu từ bài đầu tiên'}</button>`
+                : '<div class="text-sm text-emerald-300">🎉 Bạn đã làm hết lộ trình. Hãy duy trì bằng phiên ôn tập ngắt quãng.</div>'}
+            </div>
+            <div class="rounded-xl border ${due ? 'border-amber-500/60 bg-amber-950/30' : 'border-slate-700/60 bg-slate-950/30'} p-4 flex flex-col gap-2">
+                <div class="text-[11px] uppercase tracking-wider text-amber-300 font-bold">🔁 Ôn tập ngắt quãng</div>
+                <div class="text-sm text-slate-200">${due ? `<b class="text-amber-200 text-lg">${due}</b> bài đến hạn ôn` : 'Chưa có bài đến hạn'}</div>
+                <div class="text-[11px] text-slate-400 leading-snug">Bài đã làm sẽ quay lại sau 1 → 3 → 7 → 16 → 35 ngày (làm sai thì quay lại sớm). Các chủ đề được trộn lẫn để rèn khả năng tự nhận ra cần dùng kiến thức nào.</div>
+                ${due ? `<button class="btn-primary text-sm py-2 px-3 mt-auto" data-action="p-review">Ôn ${Math.min(due, REVIEW_MAX)} bài (~${Math.max(3, Math.min(due, REVIEW_MAX))} phút)</button>` : ''}
+            </div>
+            <div class="rounded-xl border border-slate-700/60 bg-slate-950/30 p-4 flex items-center gap-3">
+                <div class="relative">${ring}<div class="absolute inset-0 flex items-center justify-center text-xs font-bold text-slate-100">${today}/${DAILY_GOAL}</div></div>
+                <div class="text-xs text-slate-300 leading-relaxed"><div class="text-[11px] uppercase tracking-wider text-slate-400 font-bold">Hôm nay</div>
+                    ${today >= DAILY_GOAL ? '✅ Đạt mục tiêu ngày!' : `Còn ${DAILY_GOAL - today} bài để đạt mục tiêu ngày`}<br>🔥 Chuỗi ${streak()} ngày học liên tiếp<br>
+                    <span class="text-slate-500">Học đều mỗi ngày một ít hiệu quả hơn học dồn.</span></div>
+            </div></div>`;
         const stages = Object.entries(D().stages).map(([sid, sg]) => {
             const mods = D().modules.filter((m) => String(m.stage) === sid);
             const its = mods.flatMap(items);
             const d = its.filter((it) => S().done[it.id]).length;
-            const isOpen = S().open['stage' + sid] !== false;
+            const isOpen = S().open['stage' + sid] !== undefined ? S().open['stage' + sid] : (d < its.length);
             return `<details class="rounded-xl border border-slate-700/60 bg-slate-950/30" data-stage="${sid}" ${isOpen ? 'open' : ''}>
                 <summary class="cursor-pointer px-3 py-2 flex flex-wrap items-center gap-2">
                     <span class="text-sm font-bold text-cyan-300">${esc(sg.title)}</span>
@@ -64,34 +202,48 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2 p-3 pt-1">${mods.map((m) => {
                     const dn = doneCount(m), n = items(m).length;
                     const vdc = items(m).filter((it) => it.lv === 'VDC').length;
-                    return `<button class="text-left rounded-xl border border-slate-700/70 bg-slate-950/50 hover:border-cyan-500/60 p-3 flex gap-3 items-start" data-action="p-open" data-mod="${m.id}">
+                    return `<button class="text-left rounded-xl border ${nx && nx.m === m ? 'border-cyan-400/80 ring-1 ring-cyan-400/40' : 'border-slate-700/70'} bg-slate-950/50 hover:border-cyan-500/60 p-3 flex gap-3 items-start" data-action="p-open" data-mod="${m.id}">
                         <span class="text-xl">${m.icon}</span>
                         <span class="flex-1"><span class="block text-sm font-semibold text-slate-100 leading-snug">${esc(m.title)}</span>
                         <span class="block text-[11px] text-slate-400 mt-0.5">~${m.minutes}′ · ${m.lessons.length} bài học · ${n} bài tập (${n - vdc} VD, ${vdc} VDC) · <span class="${dn === n ? 'text-emerald-300' : dn ? 'text-amber-300' : ''}">${dn}/${n}</span></span>
-                        <span class="block h-1 mt-1.5 rounded bg-slate-800 overflow-hidden"><span class="block h-full bg-cyan-500/70" style="width:${(dn / n) * 100}%"></span></span></span>
+                        <span class="block h-1 mt-1.5 rounded bg-slate-800 overflow-hidden"><span class="block h-full ${dn === n ? 'bg-emerald-500/80' : 'bg-cyan-500/70'}" style="width:${(dn / n) * 100}%"></span></span></span>
                     </button>`;
                 }).join('')}</div></details>`;
         }).join('');
         return `<div class="glass-card p-5 mt-4 space-y-3">
             <div class="flex flex-wrap items-center gap-2">
-                <h3 class="text-sm font-bold text-slate-100 flex-1">📚 Lộ trình ôn tập: từ CCNA tới Network Security (lý thuyết → ví dụ mẫu → bài tập VD/VDC)</h3>
+                <h3 class="text-sm font-bold text-slate-100 flex-1">📚 Lộ trình ôn tập: từ CCNA tới Network Security</h3>
                 <span class="text-[11px] font-mono text-slate-400">Đã làm ${totalDone}/${all.length}</span>
                 ${totalDone ? '<button class="btn-secondary text-[11px] py-1 px-2" data-action="p-reset-all">Xóa tiến độ</button>' : ''}
             </div>
-            <div class="text-[11px] text-slate-400 leading-relaxed">Học <b>theo thứ tự</b>: mỗi module ghi rõ module tiên quyết; trong module, mỗi bài học trình bày lý thuyết và ví dụ mẫu trước, rồi mới tới bài tập dùng đúng kiến thức đó.
-                ${lvBadge('VD')} vận dụng trực tiếp · ${lvBadge('VDC')} tình huống nhiều bước, có bẫy, kết hợp nhiều mảng. Sau khi kiểm tra sẽ hiện <b class="text-amber-300">🧠 tư duy giải</b>.</div>
+            ${dash}
+            <div class="text-[11px] text-slate-400 leading-relaxed">Cách học hiệu quả: <b>đoán trước</b> câu hỏi đầu bài → đọc lý thuyết & ví dụ mẫu → <b>tự làm</b> bài tập trước khi xem gợi ý → đọc <b class="text-amber-300">🧠 tư duy giải</b> → cuối module <b>tự nhớ lại</b> rồi mới xem tóm tắt → quay lại <b>ôn ngắt quãng</b>.
+                ${lvBadge('VD')} vận dụng trực tiếp · ${lvBadge('VDC')} nhiều bước, có bẫy.</div>
             ${stages}</div>`;
     }
 
     // ------------------------------------------------------------ module view
-    function open(id) {
+    function open(id, lessonIdx, itemId) {
         const m = findMod(id);
         if (!m) return;
         X().leave();
         cur = m;
         render();
-        window.scrollTo({ top: 0 });
+        const el = (itemId && document.getElementById('p-item-' + itemId)) || (lessonIdx !== undefined && document.getElementById('p-lesson-' + lessonIdx));
+        if (el) el.scrollIntoView({ block: itemId ? 'center' : 'start' }); else window.scrollTo({ top: 0 });
     }
+
+    function pretest(les) {
+        const first = les.items.find((it) => it.type !== 'pycode');
+        if (!first || S().done[first.id]) return '';
+        const g = S().ans[first.id + ':guess'] || '';
+        return `<div class="mt-2 mb-3 rounded-xl border border-fuchsia-600/40 bg-fuchsia-950/20 p-3">
+            <div class="text-xs font-bold text-fuchsia-300">🔮 Đoán trước khi đọc <span class="font-normal text-slate-400">– đoán sai cũng giúp bạn nhớ lâu hơn khi đọc đáp án</span></div>
+            <div class="text-sm text-slate-200 mt-1">${md1(first.q)}</div>
+            <input type="text" class="vcs-in w-full mt-2 text-sm" data-pfield="${first.id}:guess" value="${X().esc(g)}" placeholder="Dự đoán nhanh của bạn (vài chữ là đủ)…">
+        </div>`;
+    }
+    const md1 = (t) => X().md(t.split('\n```')[0]); // chỉ phần đề, bỏ khối dữ liệu dài
 
     function render() {
         const m = cur, esc = X().esc, md = X().md;
@@ -105,21 +257,27 @@
         let k = 0;
         const lessons = m.lessons.map((les, li) => {
             const its = les.items.map((it) => `<div id="p-item-${it.id}">${renderItem(it, ++k)}</div>`).join('');
-            return `<section id="p-lesson-${li}" class="glass-card p-4 sm:p-6 mt-3 scroll-mt-24">
-                <h3 class="text-base sm:text-lg font-extrabold text-slate-100">📖 Bài học ${li + 1}. ${esc(les.title)}</h3>
-                <div class="text-sm text-slate-300 leading-relaxed mt-1">${md(les.body)}</div>
+            return `<section id="p-lesson-${li}" class="p-lesson glass-card p-4 sm:p-6 mt-3 scroll-mt-24">
+                <div class="flex flex-wrap items-baseline gap-2"><h3 class="text-base sm:text-lg font-extrabold text-slate-100 flex-1">📖 Bài học ${li + 1}. ${esc(les.title)}</h3>
+                <span class="text-[11px] text-slate-500">⏱ ~${readMin(les)} phút đọc · ${les.items.length} bài tập</span></div>
+                ${pretest(les)}
+                <div class="p-read text-sm text-slate-300 mt-1">${md(les.body)}</div>
                 ${les.example ? `<details class="mt-3 rounded-xl border border-emerald-700/40 bg-emerald-950/20 p-3" open>
                     <summary class="cursor-pointer text-sm font-bold text-emerald-300">📝 Ví dụ mẫu – giải từng bước</summary>
-                    <div class="text-sm text-slate-200 leading-relaxed mt-1">${md(les.example)}</div></details>` : ''}
-                ${its ? `<div class="mt-4 pt-3 border-t border-slate-800 space-y-4"><div class="text-sm font-bold text-slate-100">✍️ Vận dụng bài học ${li + 1}</div>${its}</div>` : ''}
+                    <div class="p-read text-sm text-slate-200 mt-1">${md(les.example)}</div></details>` : ''}
+                ${its ? `<div class="mt-4 pt-3 border-t border-slate-800 space-y-4"><div class="text-sm font-bold text-slate-100">✍️ Vận dụng bài học ${li + 1} <span class="text-[11px] font-normal text-slate-400">– tự làm trước, chỉ mở gợi ý khi thật sự bí</span></div>${its}</div>` : ''}
             </section>`;
         }).join('');
+        const recalled = S().shown['sum:' + m.id];
         X().root().innerHTML = `
-            <div class="sticky top-0 z-30 glass-card p-3 flex flex-wrap items-center gap-2 !rounded-2xl">
-                <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="home">← Trang luyện thi</button>
-                <div class="flex-1 min-w-[200px] text-sm font-bold text-slate-100 truncate">${m.icon} ${esc(m.title)}</div>
-                <span id="p-count" class="text-xs text-slate-400 font-mono">${doneCount(m)}/${items(m).length} xong</span>
-                ${nav(i - 1, '← Trước')}${nav(i + 1, 'Sau →')}
+            <div class="sticky top-0 z-30 glass-card p-3 !rounded-2xl">
+                <div class="flex flex-wrap items-center gap-2">
+                    <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="home">← Trang luyện thi</button>
+                    <div class="flex-1 min-w-[180px] text-sm font-bold text-slate-100 truncate">${m.icon} ${esc(m.title)}</div>
+                    <span id="p-count" class="text-xs text-slate-400 font-mono">${doneCount(m)}/${items(m).length} xong</span>
+                    ${headerTools()}${nav(i - 1, '←')}${nav(i + 1, '→')}
+                </div>
+                <div class="h-1 mt-2 rounded bg-slate-800 overflow-hidden"><div id="p-bar" class="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all" style="width:${(doneCount(m) / items(m).length) * 100}%"></div></div>
             </div>
             <div class="glass-card p-4 sm:p-6 mt-3 grid gap-4 md:grid-cols-2">
                 <div><div class="text-[11px] uppercase tracking-wider text-cyan-400 font-bold">${esc(D().stages[String(m.stage)].title)} · ~${m.minutes} phút</div>
@@ -128,18 +286,65 @@
                     ${prereq ? `<div class="text-xs text-slate-400 mt-2">🔗 Nên học trước: ${prereq}</div>` : ''}</div>
                 <div><div class="text-sm font-bold text-slate-100">🗂️ Nội dung</div>
                     <ol class="list-decimal pl-5 text-sm mt-1 space-y-0.5">${m.lessons.map((l, li) => `<li><a href="#" class="text-cyan-300 hover:underline" data-action="p-goto" data-idx="${li}">${esc(l.title)}</a>
-                        <span class="text-[11px] text-slate-500">${l.items.map((it) => it.lv).join(' ')}</span></li>`).join('')}</ol></div>
+                        <span class="text-[11px] text-slate-500">${l.items.map((it) => (S().done[it.id] ? '✔' : it.lv)).join(' ')}</span></li>`).join('')}</ol>
+                    <div class="text-[11px] text-slate-500 mt-2">Mẹo: bật <b>🎯 Tập trung</b> + <b>🍅</b> để học 25 phút liền mạch, chỉ bài học đang đọc được làm nổi bật.</div></div>
             </div>
             ${lessons}
-            ${m.summary ? `<div class="glass-card p-4 sm:p-6 mt-3 border border-amber-600/30"><div class="text-sm font-bold text-amber-300">🧩 Tóm tắt cần nhớ</div><div class="text-sm text-slate-200 mt-1">${md(m.summary)}</div></div>` : ''}
+            ${m.summary ? `<div class="glass-card p-4 sm:p-6 mt-3 border border-amber-600/30">
+                <div class="text-sm font-bold text-amber-300">🧩 Tự nhớ lại trước khi xem tóm tắt</div>
+                <div class="text-xs text-slate-400 mt-0.5">Không cuộn lên trên – viết ra 3–5 ý quan trọng nhất bạn còn nhớ. Việc tự lấy lại kiến thức từ trí nhớ giúp nhớ lâu hơn nhiều so với đọc lại.</div>
+                <textarea class="vcs-ta w-full h-24 mt-2" data-pfield="sum:${m.id}" placeholder="1. …&#10;2. …&#10;3. …">${esc(S().ans['sum:' + m.id] || '')}</textarea>
+                ${recalled ? '' : `<button class="btn-primary text-xs py-1.5 px-3 mt-2" data-action="p-recall" data-mod="${m.id}">So với tóm tắt</button>`}
+                <div class="text-sm text-slate-200 mt-2 ${recalled ? '' : 'p-blur'}" id="p-summary" aria-hidden="${recalled ? 'false' : 'true'}">${md(m.summary)}</div></div>` : ''}
             <div class="flex justify-between mt-3">${nav(i - 1, '← Module trước')}<span></span>${nav(i + 1, 'Module sau →')}</div>`;
+        setFocus(S().focus);
+        pomoTick();
+        spotlight();
+    }
+
+    // ------------------------------------------------------------ phiên ôn tập ngắt quãng (trộn chủ đề)
+    function startReview() {
+        const due = interleave(dueList()).slice(0, REVIEW_MAX);
+        if (!due.length) { X().toast('Chưa có bài nào đến hạn ôn.', 'ok'); return; }
+        const s = S();
+        due.forEach(({ it }) => { ['', ':r'].forEach((k) => delete s.ans[it.id + k]); delete s.hint[it.id]; delete s.shown[it.id]; });
+        save();
+        X().leave();
+        cur = { id: 'review', review: true, icon: '🔁', title: 'Ôn tập ngắt quãng – trộn chủ đề', lessons: [{ title: '', items: due.map((x) => x.it) }] };
+        const esc = X().esc;
+        X().root().innerHTML = `
+            <div class="sticky top-0 z-30 glass-card p-3 !rounded-2xl"><div class="flex flex-wrap items-center gap-2">
+                <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="home">← Trang luyện thi</button>
+                <div class="flex-1 min-w-[180px] text-sm font-bold text-slate-100">🔁 Ôn tập ngắt quãng (${due.length} bài)</div>
+                <span id="p-count" class="text-xs text-slate-400 font-mono"></span>${headerTools()}</div>
+                <div class="h-1 mt-2 rounded bg-slate-800 overflow-hidden"><div id="p-bar" class="h-full bg-gradient-to-r from-amber-500 to-emerald-400 transition-all" style="width:0%"></div></div></div>
+            <div class="glass-card p-4 mt-3 text-sm text-slate-300 p-read">Các bài được <b>trộn từ nhiều chủ đề</b>: trước khi trả lời, hãy tự hỏi "bài này cần kiến thức nào?". Trả lời đúng ⇒ bài sẽ quay lại sau khoảng thời gian dài hơn; sai ⇒ quay lại sớm. Không xem lại lý thuyết trước khi trả lời.</div>
+            <section class="p-lesson p-active glass-card p-4 sm:p-6 mt-3 space-y-4">${due.map((x, n) => `<div>
+                <div class="text-[11px] text-slate-500 mb-1">📂 ${x.m.icon} ${esc(x.m.title)} · <a href="#" class="underline hover:text-cyan-300" data-action="p-open" data-mod="${x.m.id}" data-idx="${x.li}">xem lại bài học ${x.li + 1}</a></div>
+                <div id="p-item-${x.it.id}">${renderItem(x.it, n + 1)}</div></div>`).join('')}</section>`;
+        updateCount();
+        setFocus(S().focus);
+        pomoTick();
+        window.scrollTo({ top: 0 });
+    }
+
+    function answered(it) {
+        const s = S();
+        return it.type === 'mcq' ? s.ans[it.id] !== undefined : s.ans[it.id + ':r'] !== undefined;
+    }
+    function updateCount() {
+        const c = document.getElementById('p-count'), bar = document.getElementById('p-bar');
+        const list = items(cur);
+        const n = cur.review ? list.filter(answered).length : doneCount(cur);
+        if (c) c.textContent = `${n}/${list.length} ${cur.review ? 'đã ôn' : 'xong'}`;
+        if (bar) bar.style.width = `${(n / list.length) * 100}%`;
+        if (cur.review && n === list.length) X().toast('✅ Xong phiên ôn tập! Lặp lại ngắt quãng giúp kiến thức vào trí nhớ dài hạn.', 'ok');
     }
 
     function rerender(it) {
         const box = document.getElementById('p-item-' + it.id);
         if (box) box.innerHTML = renderItem(it, items(cur).indexOf(it) + 1);
-        const c = document.getElementById('p-count');
-        if (c) c.textContent = `${doneCount(cur)}/${items(cur).length} xong`;
+        updateCount();
     }
 
     function optionList(it, kind, isSel, clsOf) {
@@ -162,7 +367,7 @@
         } else if (it.type === 'multi') {
             const sel = s.ans[it.id] || [];
             const graded = res !== undefined;
-            body = `<div class="text-[11px] text-slate-400 mb-1">Chọn **tất cả** phương án đúng (có thể nhiều hơn một).</div>`.replace('**tất cả**', '<b>tất cả</b>')
+            body = '<div class="text-[11px] text-slate-400 mb-1">Chọn <b>tất cả</b> phương án đúng (có thể nhiều hơn một).</div>'
                 + optionList(it, 'checkbox', (oi) => sel.includes(oi), (oi) => (!graded ? (sel.includes(oi) ? 'border-cyan-500/70 bg-cyan-950/30' : 'border-slate-700 hover:border-cyan-500/60')
                     : it.answers.includes(oi) ? 'border-emerald-500/70 bg-emerald-950/30' : sel.includes(oi) ? 'border-rose-500/70 bg-rose-950/30' : 'border-slate-800 opacity-70'))
                 + `<button class="btn-primary text-xs py-1.5 px-3 mt-2" data-action="p-check" data-item="${it.id}">Kiểm tra</button>${graded ? verdict(res) : ''}`;
@@ -195,10 +400,12 @@
         const hn = s.hint[it.id] || 0;
         const reveal = shown || (it.type === 'mcq' && s.ans[it.id] !== undefined) || ((it.type === 'codebug' || it.type === 'multi') && res !== undefined) || (it.type === 'input' && res === true);
         const label = it.type === 'pycode' ? '👁 Lời giải mẫu & tư duy' : it.type === 'short' ? '👁 So với đáp án mẫu' : '👁 Xem đáp án & tư duy';
+        const guess = s.ans[it.id + ':guess'];
         return `<div class="rounded-xl border ${done ? 'border-emerald-600/50' : 'border-slate-700/70'} bg-slate-950/40 p-3 sm:p-4">
             <div class="flex flex-wrap items-center gap-2 mb-1.5"><span class="text-[11px] font-bold text-cyan-300">Bài tập ${k}</span>${lvBadge(it.lv)}
                 <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">${TYPE[it.type]}</span>${done ? '<span class="text-emerald-300 text-xs">✔</span>' : ''}</div>
             <div class="text-sm text-slate-100 mb-2">${md(it.q)}</div>
+            ${guess && !cur.review ? `<div class="text-[11px] text-fuchsia-300 mb-2">🔮 Dự đoán ban đầu của bạn: <i>${esc(guess)}</i> – sau khi đọc lý thuyết, bạn có đổi ý không?</div>` : ''}
             ${it.data ? X().viewerHtml('p:' + it.id, it.data) : ''}
             ${body}
             <div class="flex flex-wrap gap-2 mt-2">
@@ -210,7 +417,7 @@
         </div>`;
     }
 
-    const verdict = (ok) => `<div class="mt-2 text-xs font-semibold ${ok ? 'text-emerald-300' : 'text-rose-300'}">${ok ? '✔ Chính xác!' : '✘ Chưa đúng – xem lại lý thuyết phía trên, mở gợi ý, hoặc xem tư duy giải.'}</div>`;
+    const verdict = (ok) => `<div class="mt-2 text-xs font-semibold ${ok ? 'text-emerald-300' : 'text-rose-300'}">${ok ? '✔ Chính xác!' : '✘ Chưa đúng – không sao, lỗi sai được sửa ngay giúp nhớ lâu hơn. Đọc kỹ phần tư duy giải bên dưới.'}</div>`;
 
     function explain(it) {
         const md = X().md, esc = X().esc;
@@ -219,7 +426,7 @@
         if (it.type === 'input') extra = `<div class="text-xs text-slate-300">✅ Đáp án: <code class="vcs-code">${esc(it.answerText)}</code></div>`;
         if (it.type === 'pycode') extra = `<details><summary class="cursor-pointer text-xs font-bold text-emerald-300">✅ Lời giải mẫu</summary><pre class="vcs-pre text-[11px]"><code>${esc(it.solution)}</code></pre></details>`;
         return `<div class="mt-3 rounded-lg border border-amber-600/40 bg-amber-950/20 p-3 space-y-1">${extra}
-            <div class="text-xs font-bold text-amber-300">🧠 Tư duy giải</div><div class="text-sm text-slate-200 leading-relaxed">${md(it.think)}</div></div>`;
+            <div class="text-xs font-bold text-amber-300">🧠 Tư duy giải</div><div class="p-read text-sm text-slate-200">${md(it.think)}</div></div>`;
     }
 
     // ------------------------------------------------------------ pyodide
@@ -281,7 +488,7 @@ _OUT = json.dumps(_R, ensure_ascii=False)
         const txt = res.map((r) => `${r[0] ? '✔' : '✘'} ${r[1]}${r[0] ? '' : '\n    → ' + r[2].trim().split('\n').join('\n      ')}`).join('\n')
             + `\n\n${pass === res.length ? '🎉' : '•'} Đạt ${pass}/${res.length} kiểm thử` + (printed.length ? '\n\n--- print() ---\n' + printed.slice(0, 50).join('\n') : '');
         S().ans[it.id + ':out'] = txt;
-        if (pass === res.length) { S().done[it.id] = true; S().shown[it.id] = true; }
+        if (pass === res.length) { S().done[it.id] = true; S().shown[it.id] = true; logDay(it); }
         save();
         if (pass === res.length) rerender(it); else out.textContent = txt;
     }
@@ -307,7 +514,7 @@ _OUT = json.dumps(_R, ensure_ascii=False)
         root.addEventListener('keydown', (e) => {
             if (e.key === 'Enter' && e.target.tagName === 'INPUT' && e.target.dataset.pfield) {
                 e.preventDefault();
-                const it = itemOf(e.target.dataset.pfield);
+                const it = cur && itemOf(e.target.dataset.pfield);
                 if (it) check(it);
             }
         });
@@ -315,9 +522,11 @@ _OUT = json.dumps(_R, ensure_ascii=False)
             const d = e.target;
             if (d.dataset && d.dataset.stage) { S().open['stage' + d.dataset.stage] = d.open; save(); }
         }, true);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && document.body.classList.contains('vcs-focus')) { S().focus = false; save(); setFocus(false); }
+        });
+        if (S().pomo) pomoTimer = setInterval(pomoTick, 1000);
     }
-
-    const itemOf = (id) => cur && items(cur).find((x) => x.id === id);
 
     function check(it) {
         const s = S();
@@ -333,6 +542,7 @@ _OUT = json.dumps(_R, ensure_ascii=False)
         if (ok === null) return;
         s.ans[it.id + ':r'] = ok;
         if (ok || it.type !== 'input') s.done[it.id] = true;
+        grade(it, ok);
         save();
         rerender(it);
         if (it.type === 'input' && !ok) {
@@ -345,7 +555,18 @@ _OUT = json.dumps(_R, ensure_ascii=False)
         const t = e.target.closest('[data-action^="p-"]');
         if (!t) return;
         const act = t.dataset.action;
-        if (act === 'p-open') return open(t.dataset.mod);
+        if (act === 'p-open') { e.preventDefault(); return open(t.dataset.mod, t.dataset.idx !== undefined ? Number(t.dataset.idx) : undefined); }
+        if (act === 'p-continue') { const nx = nextUp(); return nx && open(nx.m.id, nx.li, nx.li === 0 && nx.m.lessons[0].items[0] === nx.it ? undefined : nx.it.id); }
+        if (act === 'p-review') return startReview();
+        if (act === 'p-focus') { S().focus = !S().focus; save(); setFocus(S().focus); if (S().focus) spotlight(); return; }
+        if (act === 'p-pomo') return pomoToggle();
+        if (act === 'p-recall') {
+            S().shown['sum:' + t.dataset.mod] = true; save();
+            const sum = document.getElementById('p-summary');
+            if (sum) { sum.classList.remove('p-blur'); sum.setAttribute('aria-hidden', 'false'); }
+            t.remove();
+            return;
+        }
         if (act === 'p-goto') { e.preventDefault(); const el = document.getElementById('p-lesson-' + t.dataset.idx); if (el) el.scrollIntoView({ behavior: 'smooth' }); return; }
         if (act === 'p-part') {
             e.preventDefault();
@@ -353,17 +574,19 @@ _OUT = json.dumps(_R, ensure_ascii=False)
             return m && open(m.id);
         }
         if (act === 'p-reset-all') {
-            if (confirm('Xóa toàn bộ tiến độ bộ luyện tập?')) { st = null; localStorage.removeItem(LS); X().home(); }
+            if (confirm('Xóa toàn bộ tiến độ bộ luyện tập (kể cả lịch ôn tập)?')) { st = null; localStorage.removeItem(LS); X().home(); }
             return;
         }
         if (act === 'p-download') return X().download(window.vcsPractice._text(t.closest('.vcs-artifact').dataset.tk));
         const it = itemOf(t.dataset.item);
-        if (!it) return;
+        if (!it || !cur) return;
         const s = S();
         switch (act) {
             case 'p-mcq':
+                if (s.ans[it.id] !== undefined) return undefined;
                 s.ans[it.id] = Number(t.dataset.opt);
                 s.done[it.id] = true;
+                grade(it, s.ans[it.id] === it.answer);
                 save(); return rerender(it);
             case 'p-multi': {
                 delete s.ans[it.id + ':r'];
@@ -383,7 +606,7 @@ _OUT = json.dumps(_R, ensure_ascii=False)
             case 'p-hint': s.hint[it.id] = Math.min((s.hint[it.id] || 0) + 1, it.hints.length); save(); return rerender(it);
             case 'p-show':
                 s.shown[it.id] = true;
-                if (it.type === 'short') s.done[it.id] = true;
+                if (it.type === 'short') { s.done[it.id] = true; logDay(it); }
                 save(); return rerender(it);
             case 'p-run': return runPy(it);
             case 'p-reset':
@@ -403,11 +626,8 @@ _OUT = json.dumps(_R, ensure_ascii=False)
     window.vcsPractice = {
         homeSection,
         open,
-        _text: (key) => {
-            const id = key.replace(/^p:/, '');
-            for (const m of D().modules) for (const it of items(m)) if (it.id === id && it.data) return it.data;
-            return null;
-        },
+        _text: (key) => { const x = lookup(key.replace(/^p:/, '')); return x && x.it.data ? x.it.data : null; },
         _order: order,
+        _state: S,
     };
 })();
