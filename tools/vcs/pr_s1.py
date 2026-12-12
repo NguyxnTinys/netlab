@@ -117,9 +117,9 @@ Switch thì **không** đổi gì trong frame: nó chỉ đọc MAC đích để
 Bẫy: nếu router bật **proxy ARP** thì router trả lời thay và ping lại **chạy** – lỗi bị che giấu, sau này rất khó điều tra. Router không biết mask của PC (mask không nằm trong gói).''',
             ['Làm lại bước 1 với mask /16 của PC.', 'Mask có nằm trong header IP không?']),
     ], example=r"""
-**Topo** (mỗi đường nối là một **đoạn L2** riêng; nhãn dưới dây = cổng · IP · MAC ở hai đầu):
-
 ```topo
+# Topo của ví dụ: 3 đoạn L2 nối với nhau bởi 2 router
+? Mỗi đường nối là một **đoạn L2** riêng. Chữ dưới dây là cổng, IP và MAC ở đúng đầu dây đó. Ba đoạn ứng với ba hàng của bảng ngay dưới.
 💻 PC A
 -- Đoạn 1 ; 192.168.1.0/24 | NIC ; 192.168.1.10 ; MAC AA | G0/0 ; 192.168.1.1 ; MAC R1a
 🔀 R1;router
