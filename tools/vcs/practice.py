@@ -13,6 +13,7 @@ sys.path.insert(0, HERE)
 
 import pr_s1, pr_s2, pr_s3, pr_s4, pr_s5  # noqa: E402
 import practice_figs  # noqa: E402
+import practice_plain  # noqa: E402
 
 STAGES = {
     1: ('Chặng 1 – Nền tảng mạng chuẩn CCNA', 'OSI, switching/VLAN/STP, subnet/VLSM, định tuyến OSPF/BGP, TCP/UDP/ICMP, DHCP/DNS/NAT, ACL & bảo mật L2'),
@@ -28,6 +29,7 @@ MAX_RATIO = 1.6
 def build():
     modules = pr_s1.MODULES + pr_s2.MODULES + pr_s3.MODULES + pr_s4.MODULES + pr_s5.MODULES
     practice_figs.apply(modules)
+    practice_plain.apply(modules)
     errs, seen_mod, seen_item = [], [], set()
     for m in modules:
         for p in m['prereq']:
