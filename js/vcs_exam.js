@@ -7,7 +7,7 @@
     'use strict';
 
     const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_2';
-    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261212_1';
+    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261212_2';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
     const LS_HIST = 'vcs_exam_history_v1';
@@ -51,12 +51,26 @@
     // ------------------------------------------------------------ hình minh họa trong bài học (HTML co giãn theo khung)
     // Dòng "= …" trong mọi khối là chú thích dưới hình; ";" trong nhãn = xuống dòng.
     const figLab = (t) => (t || '').split(';').map((x) => inlineMd(x.trim())).join('<br>');
-    const figure = (cls, inner, cap) => `<figure class="vcs-fig ${cls}">${inner}${cap.length ? `<figcaption>${cap.map(inlineMd).join('<br>')}</figcaption>` : ''}</figure>`;
+    // Dòng "# …" = tiêu đề hình, "? …" = hướng dẫn cách đọc, "= …" = kết luận rút ra từ hình.
+    const figure = (cls, inner, cap, legend = []) => {
+        const t = cap.title ? `<div class="vcs-fig-title">🖼️ ${inlineMd(cap.title)}</div>` : '';
+        const g = cap.guide.length ? `<div class="vcs-fig-guide">👀 <b>Cách đọc:</b> ${cap.guide.map(inlineMd).join(' ')}</div>` : '';
+        const lg = legend.length ? `<div class="vcs-fig-legend">${legend.join('')}</div>` : '';
+        const c = cap.notes.length ? `<figcaption>💡 <b>Rút ra:</b> ${cap.notes.map(inlineMd).join('<br>')}</figcaption>` : '';
+        return `<figure class="vcs-fig ${cls}">${t}${g}${lg}${inner}${c}</figure>`;
+    };
     const splitCap = (rows) => {
-        const cap = [], body = [];
-        rows.forEach((r) => { if (/^=\s/.test(r.trim())) cap.push(r.trim().slice(2)); else if (r.trim()) body.push(r); });
+        const cap = { title: '', guide: [], notes: [] }, body = [];
+        rows.forEach((r) => {
+            const x = r.trim();
+            if (/^=\s/.test(x)) cap.notes.push(x.slice(2));
+            else if (/^#\s/.test(x)) cap.title = x.slice(2);
+            else if (/^\?\s/.test(x)) cap.guide.push(x.slice(2));
+            else if (x) body.push(r);
+        });
         return [body, cap];
     };
+    const legendItem = (sw, txt) => `<span class="vcs-fig-li">${sw}${txt}</span>`;
 
     // topo: thiết bị "💻 Tên ; ghi chú" xen kẽ đường nối "-- tên ; subnet | đầu trái | đầu phải"
     function topo(rows) {
@@ -71,7 +85,8 @@
             const m = head.trim().match(/^(\S+)\s+(.*)$/) || [null, '', head];
             return `<div class="vcs-topo-node"><div class="vcs-topo-ico">${m[1]}</div><div class="font-bold text-slate-100">${inlineMd(m[2])}</div>${rest.length ? `<div class="vcs-topo-sub">${figLab(rest.join(';'))}</div>` : ''}</div>`;
         });
-        return figure('vcs-topo', `<div class="vcs-topo-row">${parts.join('')}</div>`, cap);
+        return figure('vcs-topo', `<div class="vcs-topo-row">${parts.join('')}</div>`, cap,
+            [legendItem('<i class="sw-node"></i>', 'thiết bị'), legendItem('<i class="sw-wire"></i>', 'đường nối: chữ trên dây = tên đoạn / subnet, chữ dưới dây = cổng, IP, MAC ở đúng đầu dây đó')]);
     }
 
     // seq: "actors: A=Tên | B=Tên", "A -> B : nhãn" (-> gửi, --> trả lời, -x bị bỏ tại đích), "note: …"
@@ -80,6 +95,8 @@
         let actors = [];
         const ix = {};
         const out = [];
+        const used = new Set();
+        let step = 0;
         body.forEach((r) => {
             const t = r.trim();
             let m;
@@ -88,18 +105,26 @@
                 actors.forEach((a, i) => { ix[a.id] = i; });
             } else if ((m = t.match(/^note:\s*(.*)$/i))) {
                 out.push(`<div class="vcs-seq-note">${inlineMd(m[1])}</div>`);
+            } else if ((m = t.match(/^why:\s*(.*)$/i))) {
+                out.push(`<div class="vcs-seq-why">↳ ${inlineMd(m[1])}</div>`);
             } else if ((m = t.match(/^(\S+)\s*(-->|->|-x)\s*(\S+)\s*:\s*(.*)$/)) && m[1] in ix && m[3] in ix) {
                 const a = ix[m[1]], b = ix[m[3]], n = actors.length;
                 const lo = Math.min(a, b), span = Math.abs(a - b);
                 const kind = m[2] === '-->' ? 'reply' : m[2] === '-x' ? 'drop' : 'send';
+                used.add(kind);
+                step++;
                 out.push(`<div class="vcs-seq-msg ${kind} ${b > a ? 'to-r' : 'to-l'}" style="margin-left:${((lo + 0.5) / n) * 100}%;width:${(span / n) * 100}%">
-                    <div class="vcs-seq-lbl">${inlineMd(m[4])}</div><div class="vcs-seq-arrow"></div></div>`);
+                    <div class="vcs-seq-lbl"><span class="vcs-seq-no">${step}</span> ${inlineMd(m[4])}</div><div class="vcs-seq-arrow"></div></div>`);
             }
         });
         const n = actors.length || 1;
         const lifelines = actors.map((_, i) => `<div class="vcs-seq-life" style="left:${((i + 0.5) / n) * 100}%"></div>`).join('');
         return figure('vcs-seq', `<div class="vcs-seq-head" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${actors.map((a) => `<div><span>${figLab(a.name)}</span></div>`).join('')}</div>
-            <div class="vcs-seq-body">${lifelines}${out.join('')}</div>`, cap);
+            <div class="vcs-seq-body">${lifelines}${out.join('')}</div>`, cap, [
+            legendItem('<i class="sw-actor"></i>', 'các bên tham gia, đường đứt dọc = dòng thời gian (đọc từ trên xuống)'),
+            used.has('send') ? legendItem('<i class="sw-send"></i>', 'gói được gửi đi') : '',
+            used.has('reply') ? legendItem('<i class="sw-reply"></i>', 'gói trả lời') : '',
+            used.has('drop') ? legendItem('<i class="sw-drop">✕</i>', 'gói dừng / bị hủy tại đó') : ''].filter(Boolean));
     }
 
     // packet: "Nhãn hàng :: Trường @ 20 B | …"; "_ @ n" = ô trống để canh cột. Độ rộng ∝ kích thước (byte > 40 co theo log).
@@ -107,27 +132,34 @@
         [/tcp|udp|icmp|port|seq|ack|offset|window|checksum|urgent/i, 'l4'], [/\bip\b|mạng|\/2[4-9]|\/3/i, 'l3']];
     function packet(rows) {
         const [body, cap] = splitCap(rows);
+        const used = new Set();
         const html = body.map((r) => {
-            const [label, segs] = r.includes('::') ? r.split('::') : ['', r];
+            const pp = r.split('::');
+            const [label, segs, note] = pp.length > 1 ? pp : ['', r];
             const cells = segs.split('|').map((sg) => {
                 const [txt, size = ''] = sg.split('@').map((x) => x.trim());
                 const nums = size.match(/\d+(?:[.,]\d+)?/g);
                 const v = nums ? parseFloat(nums[nums.length - 1].replace(',', '.')) : 40;
                 const w = /\bB$/.test(size) && v > 40 ? 40 + 10 * Math.log2(v / 40) : v;
                 const cls = (FIELD_CLR.find(([re]) => re.test(txt)) || [0, 'misc'])[1];
+                used.add(cls);
                 return cls === 'gap' ? `<div class="vcs-pkt-cell gap" style="flex-grow:${w}"></div>`
                     : `<div class="vcs-pkt-cell ${cls}" style="flex-grow:${w}"><b>${inlineMd(txt)}</b>${size ? `<small>${esc(size)}</small>` : ''}</div>`;
             }).join('');
-            return `<div class="vcs-pkt-row">${label.trim() ? `<div class="vcs-pkt-label">${figLab(label)}</div>` : ''}<div class="vcs-pkt-cells">${cells}</div></div>`;
+            return `<div class="vcs-pkt-row">${label.trim() ? `<div class="vcs-pkt-label">${figLab(label)}</div>` : ''}<div class="vcs-pkt-cells">${cells}</div>${note ? `<div class="vcs-pkt-note">${inlineMd(note.trim())}</div>` : ''}</div>`;
         }).join('');
-        return figure('vcs-pkt', html, cap);
+        const LG = { l2: 'header tầng 2 (Ethernet, MAC)', l3: 'header / địa chỉ tầng 3 (IP)', l4: 'header tầng 4 (TCP, UDP)', data: 'dữ liệu', misc: 'phần cần chú ý', gap: 'ô trống: trường này không có hoặc đã bị bóc ra' };
+        const legend = ['l2', 'l3', 'l4', 'data', 'misc', 'gap'].filter((k) => used.has(k)).map((k) => legendItem(`<i class="vcs-pkt-cell ${k} sw"></i>`, LG[k]));
+        legend.push(legendItem('', '· số nhỏ dưới tên = kích thước; ô càng rộng, trường càng lớn'));
+        return figure('vcs-pkt', html, cap, legend);
     }
 
     // steps: mỗi dòng một bước, "a || b" = hai nhánh
     function steps(rows) {
         const [body, cap] = splitCap(rows);
         const html = body.map((r, i) => `<div class="vcs-step"><span class="vcs-step-n">${i + 1}</span><div class="vcs-step-body">${r.split('||').map((x) => `<div>${inlineMd(x.trim())}</div>`).join('')}</div></div>`).join('');
-        return figure('vcs-steps', `<div class="vcs-steps-row">${html}</div>`, cap);
+        return figure('vcs-steps', `<div class="vcs-steps-row">${html}</div>`, cap,
+            [legendItem('<i class="sw-num">1</i>', 'làm lần lượt theo số thứ tự, mũi tên ➜ là bước kế tiếp'), ...(body.some((r) => r.includes('||')) ? [legendItem('<i class="sw-branch"></i>', 'ô chia đôi bằng nét đứt = hai trường hợp rẽ nhánh, chỉ xảy ra một')] : [])]);
     }
     const FIGS = { topo, seq, packet, steps };
 
