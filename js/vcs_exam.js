@@ -7,7 +7,7 @@
     'use strict';
 
     const DATA_SRC = 'js/vcs_exam_data.js?v=20261211_2';
-    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261212_3';
+    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
     const LS_HIST = 'vcs_exam_history_v1';
@@ -106,21 +106,24 @@
             } else if ((m = t.match(/^note:\s*(.*)$/i))) {
                 out.push(`<div class="vcs-seq-note">${inlineMd(m[1])}</div>`);
             } else if ((m = t.match(/^why:\s*(.*)$/i))) {
-                out.push(`<div class="vcs-seq-why">↳ ${inlineMd(m[1])}</div>`);
+                const last = [...out].reverse().find((o) => typeof o === 'object');
+                if (last) last.tips.push(inlineMd(m[1]));
             } else if ((m = t.match(/^(\S+)\s*(-->|->|-x)\s*(\S+)\s*:\s*(.*)$/)) && m[1] in ix && m[3] in ix) {
                 const a = ix[m[1]], b = ix[m[3]], n = actors.length;
                 const lo = Math.min(a, b), span = Math.abs(a - b);
                 const kind = m[2] === '-->' ? 'reply' : m[2] === '-x' ? 'drop' : 'send';
                 used.add(kind);
                 step++;
-                out.push(`<div class="vcs-seq-msg ${kind} ${b > a ? 'to-r' : 'to-l'}" style="margin-left:${((lo + 0.5) / n) * 100}%;width:${(span / n) * 100}%">
-                    <div class="vcs-seq-lbl"><span class="vcs-seq-no">${step}</span> ${inlineMd(m[4])}</div><div class="vcs-seq-arrow"></div></div>`);
+                out.push({ cls: `${kind} ${b > a ? 'to-r' : 'to-l'}`, style: `margin-left:${((lo + 0.5) / n) * 100}%;width:${(span / n) * 100}%`, step, lbl: inlineMd(m[4]), tips: [] });
             }
         });
         const n = actors.length || 1;
         const lifelines = actors.map((_, i) => `<div class="vcs-seq-life" style="left:${((i + 0.5) / n) * 100}%"></div>`).join('');
         return figure('vcs-seq', `<div class="vcs-seq-head" style="grid-template-columns:repeat(${n},minmax(0,1fr))">${actors.map((a) => `<div><span>${figLab(a.name)}</span></div>`).join('')}</div>
-            <div class="vcs-seq-body">${lifelines}${out.join('')}</div>`, cap, [
+            <div class="vcs-seq-body">${lifelines}${out.map((o) => (typeof o === 'string' ? o : `<div class="vcs-seq-msg ${o.cls}${o.tips.length ? ' has-tip" tabindex="0' : ''}" style="${o.style}">
+                <div class="vcs-seq-lbl"><span class="vcs-seq-no">${o.step}</span> ${o.lbl}${o.tips.length ? ' <span class="vcs-tip-i">ⓘ</span>' : ''}</div><div class="vcs-seq-arrow"></div>
+                ${o.tips.length ? `<div class="vcs-tip" role="tooltip">${o.tips.join('<br>')}</div>` : ''}</div>`)).join('')}</div>`, cap, [
+            out.some((o) => o.tips && o.tips.length) ? legendItem('<i class="vcs-tip-i">ⓘ</i>', 'rê chuột (hoặc chạm) vào mũi tên để xem giải thích') : '',
             legendItem('<i class="sw-actor"></i>', 'các bên tham gia, đường đứt dọc = dòng thời gian (đọc từ trên xuống)'),
             used.has('send') ? legendItem('<i class="sw-send"></i>', 'gói được gửi đi') : '',
             used.has('reply') ? legendItem('<i class="sw-reply"></i>', 'gói trả lời') : '',
@@ -133,6 +136,7 @@
     function packet(rows) {
         const [body, cap] = splitCap(rows);
         const used = new Set();
+        let hasTip = false;
         const html = body.map((r) => {
             const pp = r.split('::');
             const [label, segs, note] = pp.length > 1 ? pp : ['', r];
@@ -146,11 +150,13 @@
                 return cls === 'gap' ? `<div class="vcs-pkt-cell gap" style="flex-grow:${w}"></div>`
                     : `<div class="vcs-pkt-cell ${cls}" style="flex-grow:${w}"><b>${inlineMd(txt)}</b>${size ? `<small>${esc(size)}</small>` : ''}</div>`;
             }).join('');
-            return `<div class="vcs-pkt-row">${label.trim() ? `<div class="vcs-pkt-label">${figLab(label)}</div>` : ''}<div class="vcs-pkt-cells">${cells}</div>${note ? `<div class="vcs-pkt-note">${inlineMd(note.trim())}</div>` : ''}</div>`;
+            if (note) hasTip = true;
+            return `<div class="vcs-pkt-row${note ? ' has-tip" tabindex="0' : ''}">${label.trim() || note ? `<div class="vcs-pkt-label">${figLab(label)}${note ? ' <span class="vcs-tip-i">ⓘ</span>' : ''}</div>` : ''}<div class="vcs-pkt-cells">${cells}</div>${note ? `<div class="vcs-tip" role="tooltip">${inlineMd(note.trim())}</div>` : ''}</div>`;
         }).join('');
         const LG = { l2: 'header tầng 2 (Ethernet, MAC)', l3: 'header / địa chỉ tầng 3 (IP)', l4: 'header tầng 4 (TCP, UDP)', data: 'dữ liệu', misc: 'phần cần chú ý', gap: 'ô trống: trường này không có hoặc đã bị bóc ra' };
         const legend = ['l2', 'l3', 'l4', 'data', 'misc', 'gap'].filter((k) => used.has(k)).map((k) => legendItem(`<i class="vcs-pkt-cell ${k} sw"></i>`, LG[k]));
         legend.push(legendItem('', '· số nhỏ dưới tên = kích thước; ô càng rộng, trường càng lớn'));
+        if (hasTip) legend.unshift(legendItem('<i class="vcs-tip-i">ⓘ</i>', 'rê chuột (hoặc chạm) vào một hàng để xem giải thích'));
         return figure('vcs-pkt', html, cap, legend);
     }
 

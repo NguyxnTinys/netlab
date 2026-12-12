@@ -20,7 +20,7 @@ FIGS = [
     ('c1-osi', 0, 'replace:[ Ethernet 14B ]', r"""
 ```packet
 # Đóng gói: mỗi tầng bọc thêm một header
-? Đọc **từ trên xuống** là chiều gửi: mỗi hàng thêm một header mới ở ngoài cùng. Đọc **từ dưới lên** là chiều nhận: mỗi tầng bóc header của mình. Dòng chữ nhỏ dưới mỗi hàng cho biết tầng đó thêm gì và thiết bị nào đọc tới tầng đó.
+? Đọc **từ trên xuống** là chiều gửi: mỗi hàng thêm một header mới ở ngoài cùng. Đọc **từ dưới lên** là chiều nhận: mỗi tầng bóc header của mình. Rê chuột vào từng hàng (ⓘ) để xem tầng đó thêm gì và thiết bị nào đọc tới tầng đó.
 Tầng 7 – dữ liệu :: _ @ 14 B | _ @ 20 B | _ @ 20 B | Dữ liệu HTTP @ 1460 B | _ @ 4 B :: Ứng dụng tạo dữ liệu, chưa có header nào. WAF/IPS phải đọc tới đây.
 Tầng 4 – segment :: _ @ 14 B | _ @ 20 B | TCP @ 20 B | Dữ liệu HTTP @ 1460 B | _ @ 4 B :: TCP thêm port nguồn/đích, seq, ack. Firewall stateful đọc tới đây.
 Tầng 3 – packet :: _ @ 14 B | IPv4 @ 20 B | TCP @ 20 B | Dữ liệu HTTP @ 1460 B | _ @ 4 B :: IP thêm IP nguồn/đích, TTL. Router đọc tới đây.
@@ -52,7 +52,7 @@ Mảnh 3 · offset 370 · MF = 0 :: IPv4 @ 20 B | Dữ liệu byte 2960 – 3979
     ('c1-osi', 2, '### Hai hệ quả hay ra đề', r"""
 ```seq
 # Ý 1 – PMTUD hoạt động thế nào và black hole xảy ra ở đâu
-? Đọc mũi tên theo số thứ tự từ trên xuống. Mũi tên 2 chính là thông báo "cần phân mảnh" mà ý 1 nói tới; dòng nghiêng giải thích mũi tên ngay phía trên nó.
+? Đọc mũi tên theo số thứ tự từ trên xuống. Mũi tên 2 chính là thông báo "cần phân mảnh" mà ý 1 nói tới; rê chuột vào mũi tên có ⓘ để xem giải thích.
 actors: C=Client | R=Router;MTU chặng sau 1400 | S=Server
 C -x R : Gói 1500 B, DF = 1
 why: Lớn hơn MTU 1400 mà bị cấm phân mảnh ⇒ router bỏ gói (trường hợp DF = 1 ở phần trên).
@@ -100,7 +100,7 @@ Trên cổng trunk :: MAC đích @ 6 B | MAC nguồn @ 6 B | Tag 802.1Q @ 4 B | 
     ('c1-l2', 2, '### Hai kiểu VLAN hopping', r"""
 ```packet
 # Ý 2 – Double tagging: một frame biến đổi qua hai switch
-? Ba hàng là **cùng một frame** ở ba thời điểm, theo đường đi: máy tấn công ⇒ Switch 1 ⇒ trunk ⇒ Switch 2. Giả sử native VLAN = 1, máy nạn nhân ở VLAN 20. Dòng chữ nhỏ dưới mỗi hàng giải thích switch vừa làm gì.
+? Ba hàng là **cùng một frame** ở ba thời điểm, theo đường đi: máy tấn công ⇒ Switch 1 ⇒ trunk ⇒ Switch 2. Giả sử native VLAN = 1, máy nạn nhân ở VLAN 20. Rê chuột vào từng hàng (ⓘ) để xem switch vừa làm gì.
 ① Máy tấn công gửi :: MAC đích + nguồn @ 12 B | Tag ngoài: VLAN 1 (native) @ 4 B | Tag trong: VLAN 20 @ 4 B | Dữ liệu :: Máy tấn công cắm vào cổng thuộc native VLAN 1 và tự chèn 2 tag.
 ② Switch 1 đẩy lên trunk :: MAC đích + nguồn @ 12 B | _ @ 4 B | Tag trong: VLAN 20 @ 4 B | Dữ liệu :: Tag ngoài là native VLAN, mà native VLAN đi không tag ⇒ Switch 1 bóc tag ngoài. Nó không kiểm tra tag bên trong.
 ③ Switch 2 nhận từ trunk :: MAC đích + nguồn @ 12 B | _ @ 4 B | _ @ 4 B | Dữ liệu :: Switch 2 coi tag VLAN 20 là tag thật ⇒ bóc ra và đưa frame vào VLAN 20 của nạn nhân.
@@ -121,7 +121,7 @@ Các cổng còn lại ⇒ **blocking** ⇒ vòng lặp bị cắt
     ('c1-ip', 0, 'after:4. Broadcast = network', r"""
 ```packet
 # Làm 4 bước trên với 192.168.10.77/27
-? Hai hàng đầu đặt mask và IP thẳng cột theo từng octet; hàng cuối là kết quả. Dòng chữ nhỏ dưới mỗi hàng là bước 1–4 tương ứng.
+? Hai hàng đầu đặt mask và IP thẳng cột theo từng octet; hàng cuối là kết quả. Rê chuột vào từng hàng (ⓘ) để xem bước 1–4 tương ứng.
 Mask /27 :: 255 (mạng) @ 8 bit | 255 (mạng) @ 8 bit | 255 (mạng) @ 8 bit | 224 = 111 00000 @ 8 bit :: Bước 1: octet "thú vị" là octet 4 (mask = 224, không phải 255 cũng không phải 0). Bước 2: block = 256 − 224 = 32.
 IP :: 192 (mạng) @ 8 bit | 168 (mạng) @ 8 bit | 10 (mạng) @ 8 bit | 77 = 010 01101 @ 8 bit :: Bước 3: bội số lớn nhất của 32 mà ≤ 77 là 64 (các bội số: 0, 32, 64, 96…).
 Kết quả :: Địa chỉ mạng .64 @ 1 địa chỉ | Host .65 → .94 @ 30 địa chỉ | Broadcast .95 @ 1 địa chỉ :: Bước 4: broadcast = 64 + 32 − 1 = 95. Host dùng được: 32 − 2 = 30, khớp hàng /27 trong bảng dưới.
@@ -160,7 +160,7 @@ Kết quả :: Địa chỉ mạng .64 @ 1 địa chỉ | Host .65 → .94 @ 30 
     ('c1-transport', 1, '### Bốn quy tắc số học', r"""
 ```seq
 # Kiểm tra bốn quy tắc trên một phiên TCP
-? Đọc mũi tên theo số. Dòng nghiêng dưới mũi tên chỉ ra quy tắc nào cho ra con số đó.
+? Đọc mũi tên theo số. Rê chuột vào mũi tên có ⓘ để xem quy tắc nào cho ra con số đó.
 actors: C=Client | S=Server
 C -> S : SYN · seq = 100
 S --> C : SYN-ACK · seq = 5000, ack = 101
@@ -345,7 +345,7 @@ note: Lặp lại qua hàng nghìn reflector: 100 Mbps request × BAF 50 ≈ 5 G
     ('s2-crypto', 1, '### TLS 1.2 và TLS 1.3', r"""
 ```seq
 # Bắt tay TLS 1.3 – nhìn thấy các hàng của bảng trên
-? Đọc mũi tên theo số. Dòng nghiêng chỉ ra hàng nào của bảng được thể hiện ở mũi tên đó.
+? Đọc mũi tên theo số. Rê chuột vào mũi tên có ⓘ để xem nó ứng với hàng nào của bảng.
 actors: C=Client | S=Server
 C -> S : ClientHello · SNI (bản rõ), cipher suites, key_share (ECDHE tạm thời)
 why: Client gửi luôn phần khóa DH ngay gói đầu ⇒ hàng "Số vòng bắt tay": 1-RTT.

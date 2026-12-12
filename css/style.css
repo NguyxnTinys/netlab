@@ -1393,11 +1393,18 @@ body.vcs-focus section.p-lesson.p-active, body.vcs-focus section.p-lesson:focus-
 .sw-num { width: 1.3em; height: 1.3em; border-radius: 50%; background: linear-gradient(135deg, #22d3ee, #818cf8); color: #0f172a; font-weight: 800; font-size: 0.85em; }
 .sw-branch { width: 1.4em; height: 1em; border: 1px solid rgba(34, 211, 238, 0.5); border-radius: 0.25rem; background: linear-gradient(transparent 45%, #64748b 45% 55%, transparent 55%); }
 .vcs-seq-no { display: inline-grid; place-items: center; width: 1.45em; height: 1.45em; border-radius: 50%; background: #1e293b; border: 1px solid #475569; color: #e2e8f0; font-size: 0.85em; font-weight: 800; margin-right: 0.15em; }
-.vcs-seq-why { position: relative; z-index: 1; margin: -0.3em 6% 0.5em; padding: 0.2em 0.6em; color: #94a3b8; font-size: 0.92em; font-style: italic; background: rgba(2, 6, 23, 0.85); border-radius: 0.4rem; text-align: center; }
-.vcs-pkt-note { grid-column: 2; color: #94a3b8; font-size: 0.92em; margin: -0.1em 0 0.45em; }
-.vcs-pkt-row:not(:has(.vcs-pkt-label)) .vcs-pkt-note { grid-column: 1; }
-@media (max-width: 640px) { .vcs-pkt-note { grid-column: 1; } }
 /* Đoạn mở đầu "Nói nôm na" của bài học */
 .p-plain { margin: 0.6rem 0 0.9rem; padding: 0.7rem 0.95rem; border-radius: 0.8rem; border: 1px solid rgba(52, 211, 153, 0.35); background: linear-gradient(135deg, rgba(6, 78, 59, 0.35), rgba(15, 23, 42, 0.4)); color: #e2e8f0; }
 .p-plain-h { font-weight: 800; color: #6ee7b7; font-size: 0.85em; letter-spacing: 0.02em; margin-bottom: 0.15rem; }
+/* Ghi chú giải thích trong hình: ẩn, hiện khi rê chuột / chạm (focus) */
+.vcs-seq-msg { position: static; }
+.vcs-seq-body, .vcs-pkt-row { position: relative; }
+.has-tip { cursor: help; outline: none; border-radius: 0.4rem; transition: background-color .15s; }
+.has-tip:hover, .has-tip:focus-visible, .has-tip:focus { background: rgba(34, 211, 238, 0.07); }
+.vcs-tip-i { color: #67e8f9; font-style: normal; font-weight: 700; font-size: 0.95em; }
+.vcs-tip { position: absolute; left: 3%; right: 3%; z-index: 30; margin-top: 0.3em; padding: 0.55em 0.8em; border-radius: 0.6rem; background: #0f172a; border: 1px solid rgba(34, 211, 238, 0.55); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55); color: #e2e8f0; font-size: 0.95em; line-height: 1.5; opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .15s, transform .15s, visibility .15s; pointer-events: none; }
+.vcs-pkt-row > .vcs-tip { top: 100%; left: 0; right: 0; }
+.has-tip:hover > .vcs-tip, .has-tip:focus > .vcs-tip, .has-tip:focus-within > .vcs-tip { opacity: 1; visibility: visible; transform: none; }
+.vcs-pkt-row.has-tip:not(:has(.vcs-pkt-label)) { grid-template-columns: minmax(0, 22%) minmax(0, 1fr); }
+@media (prefers-reduced-motion: reduce) { .vcs-tip { transition: none; } }
 
