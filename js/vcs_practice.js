@@ -261,6 +261,7 @@
                 <div class="flex flex-wrap items-baseline gap-2"><h3 class="text-base sm:text-lg font-extrabold text-slate-100 flex-1">📖 Bài học ${li + 1}. ${esc(les.title)}</h3>
                 <span class="text-[11px] text-slate-500">⏱ ~${readMin(les)} phút đọc · ${les.items.length} bài tập</span></div>
                 ${pretest(les)}
+                ${les.plain ? `<div class="p-plain p-read"><div class="p-plain-h">💬 Nói nôm na</div>${md(les.plain)}</div>` : ''}
                 <div class="p-read text-sm text-slate-300 mt-1">${md(les.body)}</div>
                 ${les.example ? `<details class="mt-3 rounded-xl border border-emerald-700/40 bg-emerald-950/20 p-3" open>
                     <summary class="cursor-pointer text-sm font-bold text-emerald-300">📝 Ví dụ mẫu – giải từng bước</summary>
