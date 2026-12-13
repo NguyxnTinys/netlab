@@ -198,7 +198,7 @@ class AuthManager {
                 name: 'Quản Trị Viên (nvt5405@)',
                 role: 'admin',
                 avatar: '👑',
-                email: 'nvt5405@netlab.vn',
+                email: 'nvt5405@gmail.com',
                 salt: salt,
                 passwordHash: passwordHash,
                 joinedAt: '2026-01-01',
@@ -210,11 +210,12 @@ class AuthManager {
             changed = true;
         } else {
             const testHash = await hashUserPassword('nvt5405@123', nvtAdmin.salt);
-            if (testHash !== nvtAdmin.passwordHash || nvtAdmin.role !== 'admin' || !nvtAdmin.isApproved || !(nvtAdmin.allowedSubjects || []).includes('gcyber')) {
+            if (testHash !== nvtAdmin.passwordHash || nvtAdmin.role !== 'admin' || !nvtAdmin.isApproved || !(nvtAdmin.allowedSubjects || []).includes('gcyber') || nvtAdmin.email !== 'nvt5405@gmail.com') {
                 const salt = generateSecureSalt();
                 nvtAdmin.salt = salt;
                 nvtAdmin.passwordHash = await hashUserPassword('nvt5405@123', salt);
                 nvtAdmin.role = 'admin';
+                nvtAdmin.email = 'nvt5405@gmail.com';
                 nvtAdmin.isApproved = true;
                 nvtAdmin.allowedSections = ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'];
                 nvtAdmin.allowedSubjects = ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo'];
