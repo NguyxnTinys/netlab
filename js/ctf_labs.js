@@ -313,13 +313,24 @@
       box.innerHTML = '<div class="ctflab-sub">④ Thực hành</div><div class="ctflab-note">Khởi động lab agent (ở trên) để bật nút dựng lab.</div>';
       return box;
     }
+    var sl = st.solved || [];
+    var stepsHtml = '';
+    if (st.steps && st.steps.length) {
+      stepsHtml = '<div class="ctflab-steps"><div class="ctflab-sub">🪜 Chuỗi bổ đề (' + sl.length + '/' + st.steps.length + ')</div><ol>' +
+        st.steps.map(function (sp) {
+          var ok = sl.indexOf(sp.key) >= 0;
+          return '<li class="ctflab-bode' + (ok ? ' done' : '') + '"><span class="ctflab-tick">' + (ok ? '✔' : '○') +
+            '</span><span><b>' + esc(sp.bloom) + '</b> — ' + esc(sp.goal) + '</span></li>';
+        }).join('') +
+        '</ol><div class="ctflab-note">Mỗi bổ đề có một mã <code>NETLAB{…}</code> riêng, chỉ lộ ra khi bạn làm đúng bước đó. Tìm và nộp lần lượt — không có gợi ý cách làm ở đây.</div></div>';
+    }
     box.innerHTML = '<div class="ctflab-sub">④ Thực hành</div>' +
       '<div class="ctflab-lvrow">Mức độ: ' + levelBtns + '</div>' +
       '<div class="ctflab-actions">' +
       '<button class="ctflab-btn start" data-id="' + l.id + '">' + (running ? '↻ Dựng lại' : '▶ Khởi động') + '</button>' +
       (running ? '<button class="ctflab-btn patched" data-id="' + l.id + '">🛡️ Chạy bản đã vá</button>' +
         '<button class="ctflab-btn stop" data-id="' + l.id + '">■ Dừng</button>' : '') +
-      '</div>' + entry +
+      '</div>' + entry + stepsHtml +
       '<div class="ctflab-flag">' +
       '<input class="ctflab-flag-in" data-id="' + l.id + '" placeholder="Dán flag: NETLAB{...}">' +
       '<button class="ctflab-btn submit" data-id="' + l.id + '">Nộp flag</button>' +
@@ -352,7 +363,12 @@
     j('POST', '/submit', { id: id, flag: inp.value.trim() }).then(function (r) {
       var m = document.getElementById('ctflab-msg-' + id);
       if (r._status === 403) { m.textContent = '✘ ' + (r.error || 'Chưa được cấp quyền'); m.className = 'ctflab-flag-msg no'; return; }
-      if (r.ok) { m.textContent = '✔ Chính xác! (' + r.solved.length + '/' + r.total + ')'; m.className = 'ctflab-flag-msg ok'; refreshStatus().then(render); }
+      if (r.ok) {
+        var sp = ((state.labs[id] && state.labs[id].steps) || []).filter(function (x) { return x.key === r.name; })[0];
+        var lbl = sp ? ' — bổ đề "' + sp.bloom + '"' : '';
+        m.textContent = '✔ Chính xác' + lbl + '! (' + r.solved.length + '/' + r.total + ')';
+        m.className = 'ctflab-flag-msg ok'; if (inp) inp.value = ''; refreshStatus().then(render);
+      }
       else { m.textContent = '✘ ' + (r.msg || 'Flag không đúng'); m.className = 'ctflab-flag-msg no'; }
     }).catch(function () { setBusy(id, 'Lỗi kết nối agent.'); });
   }
