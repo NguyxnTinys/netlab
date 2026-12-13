@@ -11,7 +11,7 @@
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
     <!-- Tailwind CSS CDN for utility classes -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <link rel="stylesheet" href="css/style.css?v=20261213_v1">
+    <link rel="stylesheet" href="css/style.css?v=20261213_v4">
     <!-- KaTeX for beautiful math formulas rendering -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
@@ -71,7 +71,10 @@
 
                 <!-- Row 2: Navigation Tabs (Touch-scrollable on mobile, clean row on desktop) -->
                 <nav id="main-nav-tabs" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-                    <button class="nav-tab active text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-quiz">
+                    <button class="nav-tab active text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-dashboard">
+                        <span>📊</span> <span>Dashboard</span>
+                    </button>
+                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-quiz">
                         <span>📝</span> <span>Luyện Thi</span>
                     </button>
                     <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-game">
@@ -155,9 +158,16 @@
             </section>
 
             <!-- ========================================== -->
+            <!-- SECTION 0: DASHBOARD                       -->
+            <!-- ========================================== -->
+            <section id="section-dashboard" class="w-full mx-auto">
+                <!-- Rendered by js/dashboard.js -->
+            </section>
+
+            <!-- ========================================== -->
             <!-- SECTION 1: QUIZ / TEST MODE               -->
             <!-- ========================================== -->
-            <section id="section-quiz">
+            <section id="section-quiz" class="hidden">
                 
                 <!-- 1A: Setup / Configuration View -->
                 <div id="quiz-setup-view" class="max-w-5xl mx-auto space-y-6">
@@ -1130,6 +1140,9 @@
                         <button id="ctf-toggle-arena-btn" class="ctf-view-toggle-btn">
                             <span>🚩</span> <span>Phòng Lab Thực Chiến (23 Kịch Bản)</span>
                         </button>
+                        <button id="ctf-toggle-labs-btn" class="ctf-view-toggle-btn">
+                            <span>🐳</span> <span>Lab Khai Thác (Docker)</span>
+                        </button>
                     </div>
                     <div class="text-xs text-slate-400 hidden sm:flex items-center gap-2 px-3">
                         <span class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></span>
@@ -1350,6 +1363,13 @@
 
                     </div>
 
+                </div>
+
+                <!-- ======================================================== -->
+                <!-- VIEW 3: DOCKER LABS (Lý thuyết -> Khai thác thực tế)     -->
+                <!-- ======================================================== -->
+                <div id="ctf-labs-view" class="space-y-4 hidden">
+                    <!-- Rendered dynamically by CTFLabs.render() in js/ctf_labs.js -->
                 </div>
 
             </section>
@@ -2256,6 +2276,8 @@ Mức độ: Thông hiểu</pre>
     <script src="js/game.js?v=20261127_v2"></script>
     <script src="js/battle.js?v=20261128_v3"></script>
     <script src="js/ctf.js?v=20261127_v2"></script>
+    <script src="js/ctf_labs.js?v=20261213_v2"></script>
+    <script src="js/dashboard.js?v=20261213_v3"></script>
     <script src="js/vcs_exam.js?v=20261213_v1"></script>
     <script src="js/vcs_practice.js?v=20261212_v1"></script>
     <script src="js/app.js?v=20261127_v2"></script>

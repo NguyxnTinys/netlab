@@ -123,6 +123,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // 3. Navigation Tabs
     const tabs = document.querySelectorAll('.nav-tab');
     const sections = {
+        'tab-dashboard': document.getElementById('section-dashboard'),
         'tab-quiz': document.getElementById('section-quiz'),
         'tab-game': document.getElementById('section-game'),
         'tab-battle': document.getElementById('section-battle'),
@@ -139,6 +140,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             tabs.forEach(t => t.classList.remove('active'));
             tab.classList.add('active');
+
+            // Dashboard: render + ghi nhận hoạt động + bật tự cập nhật
+            if (window.NetlabActivity) window.NetlabActivity.ping();
+            if (targetId === 'tab-dashboard' && window.Dashboard) {
+                window.Dashboard.render();
+                window.Dashboard.startAuto();
+            }
 
             Object.keys(sections).forEach(key => {
                 if (sections[key]) {

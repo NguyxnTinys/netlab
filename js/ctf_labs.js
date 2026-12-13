@@ -1,0 +1,404 @@
+/* NETLAB – Docker Labs (lý thuyết -> khai thác thực tế)
+ * Theory lives here; the exploit targets run locally via the lab agent (./lab agent).
+ * No solution steps appear in the running lab – only in the "Phương pháp" checklist below.
+ */
+(function () {
+  'use strict';
+  var AGENT = 'http://127.0.0.1:7000';
+  var REPO = 'labs'; // thư mục chứa ./lab trong repo
+
+  // ---- helpers -----------------------------------------------------------
+  function h(tag, attrs, html) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) { if (k === 'class') e.className = attrs[k]; else e.setAttribute(k, attrs[k]); }
+    if (html != null) e.innerHTML = html;
+    return e;
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function email() {
+    try { var u = window.authManager && window.authManager.getCurrentUser && window.authManager.getCurrentUser(); return (u && u.email) || ''; }
+    catch (e) { return ''; }
+  }
+  function j(method, path, body) {
+    // gắn email đăng nhập để agent kiểm tra quyền
+    if (method === 'POST') { body = body || {}; body.email = email(); }
+    return fetch(AGENT + path, {
+      method: method, headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(function (r) { return r.json().then(function (d) { d._status = r.status; return d; }); });
+  }
+
+  // ---- lab theory data ---------------------------------------------------
+  // steps: plain (nói nôm na), why (vì sao có lỗ hổng), example (ví dụ hệ khác),
+  // recognize/understand (câu hỏi), method (checklist = nơi DUY NHẤT có gợi ý), defense.
+  var TRACKS = [
+    { id: 'intro', title: 'Chặng 0 · Tư duy khai thác', icon: '🧭',
+      desc: 'Làm quen cách một hệ thống lộ thông tin và cách đọc một máy chủ Linux.' },
+    { id: 'web', title: 'Chặng 1 · Web (OWASP Top 10)', icon: '🕸️',
+      desc: 'Tám lỗ hổng web phổ biến nhất, mỗi bài một ứng dụng thật thu nhỏ.' },
+  ];
+
+  var LABS = [
+    { id: 'intro-01', track: 'intro', title: 'Nimbus Notes – website lộ thông tin',
+      std: 'WSTG-INFO · CWE-200', port: 8100,
+      scenario: 'Một startup vừa đổi sang website mới. Mục tiêu: tìm thông tin mà lập trình viên vô tình để lại cho công chúng.',
+      plain: 'Một trang web không chỉ có những gì bạn thấy. Mã nguồn trang, các tệp phụ, cookie và những đường dẫn cũ vẫn nằm đó. Người tìm lỗ hổng luôn mở "hậu trường" của trang ra xem trước khi làm gì khác.',
+      why: 'Khi triển khai vội, người ta hay để lại trang thử nghiệm, tệp cấu hình, chú thích trong mã, hoặc endpoint nội bộ mà quên bảo vệ. Chúng không có liên kết trên giao diện nhưng vẫn truy cập được nếu biết đường.',
+      example: 'Giống như một cửa hàng khoá cửa chính nhưng quên khoá cửa kho phía sau; không có biển chỉ dẫn, nhưng ai đi vòng ra sau vẫn mở được.',
+      recognize: [{ q: 'Nơi nào KHÔNG nên chứa bí mật nhưng thường bị lộ?', a: ['Mã JavaScript tải về trình duyệt', 'Bộ nhớ RAM của máy chủ'], correct: 0 }],
+      understand: [{ q: 'Vì sao một trang "không có liên kết" vẫn bị truy cập?', a: ['Vì URL vẫn hoạt động nếu đoán/được nhắc tới ở nơi khác', 'Vì trình duyệt tự quét toàn site'], correct: 0 }],
+      method: ['Mở DevTools (F12) → tab Sources/Network xem các tệp JS, API được gọi.',
+        'Đọc mã nguồn trang (View Source) tìm chú thích, đường dẫn, token.',
+        'Xem /robots.txt – nó thường liệt kê các thư mục người ta muốn giấu.',
+        'Thử các tệp hay bị quên: .env, .git/, backup, staging, sourcemap (.js.map).',
+        'Để ý header phản hồi và cookie.'],
+      defense: ['Không đưa tệp cấu hình/bí mật vào thư mục web.', 'Tắt source map và thông tin build ở bản production.', 'Rà soát robots.txt – đừng để nó trỏ tới nơi nhạy cảm.'] },
+
+    { id: 'intro-02', track: 'intro', title: 'Máy chủ nội bộ – làm quen shell Linux', std: 'Linux cơ bản', port: 2200,
+      scenario: 'Bạn được cấp tài khoản trên một máy chủ vận hành. Mục tiêu: làm quen cách di chuyển, tìm tệp và đọc log trên Linux.',
+      plain: 'Hầu hết máy chủ chạy Linux và bạn điều khiển bằng dòng lệnh. Khai thác về sau đều cần kỹ năng này: đi tới thư mục, xem quyền tệp, tìm kiếm, đọc log.',
+      why: 'Thông tin nhạy cảm thường nằm rải rác trong tệp cấu hình, lịch sử lệnh, log, hay tệp ghi chú của người dùng khác. Biết tìm đúng chỗ là nửa công việc.',
+      example: 'Như làm quen một toà nhà mới: biết cầu thang ở đâu, phòng nào của ai, bảng tin dán gì.',
+      recognize: [{ q: 'Lệnh nào liệt kê tệp kèm quyền và chủ sở hữu?', a: ['ls -la', 'cd ~'], correct: 0 }],
+      understand: [{ q: 'Vì sao cần xem quyền (rwx) của tệp?', a: ['Để biết mình đọc/ghi/chạy được gì, và tệp nào của người khác', 'Để đổi màu thư mục'], correct: 0 }],
+      method: ['Kết nối: ssh intern@127.0.0.1 -p 2200 (mật khẩu Welcome@2024).',
+        'Dạo quanh: pwd, ls -la, cd, cat, less.', 'Xem mình là ai và thuộc nhóm nào: id, whoami.',
+        'Tìm tệp: find / -name "*.conf" 2>/dev/null, find / -group <nhóm>.',
+        'Đọc log: ls /var/log, dùng grep/zgrep để lọc dòng cần tìm.'],
+      defense: ['Nguyên tắc tối thiểu quyền: tài khoản chỉ truy cập thứ cần thiết.', 'Không ghi bí mật vào log hay tệp dễ đọc.', 'Phân quyền tệp chặt (chmod/chown) đúng người đúng việc.'] },
+
+    { id: 'web-01', track: 'web', title: 'ParcelPay – IDOR (Broken Access Control)', std: 'OWASP A01 · CWE-639', port: 8101,
+      scenario: 'Cổng tra cứu hoá đơn doanh nghiệp. Bạn đăng nhập bằng tài khoản của mình. Mục tiêu: đọc được hoá đơn KHÔNG thuộc về bạn.',
+      plain: 'Nhiều ứng dụng kiểm tra "bạn đã đăng nhập chưa" nhưng quên kiểm tra "dữ liệu này có phải của bạn không". Nếu mỗi hoá đơn có một mã, đổi mã là xem được của người khác.',
+      why: 'Lỗi gọi là IDOR: định danh đối tượng (id) do người dùng gửi lên được dùng thẳng để lấy dữ liệu, mà server không kiểm tra quyền sở hữu.',
+      example: 'Như gửi xe lấy số 15; nếu bảo vệ đưa xe chỉ theo số mà không xem vé, bạn đọc số 16 là lấy xe người khác.',
+      recognize: [{ q: 'Dấu hiệu nghi ngờ IDOR?', a: ['URL/stham số chứa id tuần tự hay đoán được', 'Trang có nhiều màu sắc'], correct: 0 }],
+      understand: [{ q: 'Server cần kiểm tra thêm điều gì?', a: ['Đối tượng được yêu cầu có thuộc về người đang đăng nhập không', 'Trình duyệt nào đang dùng'], correct: 0 }],
+      method: ['Đăng nhập (an.nguyen@minhphat.vn / Parcel@2024), xem các request trong Network.',
+        'Tìm tham số định danh hoá đơn (id, ref, số in...). Nó nằm ở URL, API hay cookie?',
+        'Thử đổi giá trị đó sang giá trị khác và quan sát phản hồi.',
+        'Nếu id khó đoán, tìm chỗ nào liệt kê id của người khác (danh sách, API phụ, bản in).'],
+      defense: ['Kiểm tra quyền sở hữu phía server cho MỌI truy vấn theo id.', 'Ưu tiên tham chiếu gián tiếp theo phiên đăng nhập.', 'Không tin bất kỳ id nào do client gửi.'] },
+
+    { id: 'web-02', track: 'web', title: 'ShopLite – SQL Injection', std: 'OWASP A03 · CWE-89', port: 8102,
+      scenario: 'Trang tra cứu đơn hàng. Mục tiêu: lấy được dữ liệu từ bảng mà chức năng này lẽ ra không cho phép (ví dụ thông tin nhân viên).',
+      plain: 'Khi ứng dụng ghép thẳng thứ bạn gõ vào câu lệnh hỏi cơ sở dữ liệu, bạn có thể "chèn" thêm lệnh của mình vào câu hỏi đó.',
+      why: 'Dữ liệu và câu lệnh bị trộn làm một. Một dấu nháy, một AND/OR, một UNION đặt đúng chỗ sẽ đổi ý nghĩa truy vấn.',
+      example: 'Như điền vào mẫu đơn: ô "tên" bạn viết thêm cả một câu mệnh lệnh, và thư ký cứ thế đọc làm theo.',
+      recognize: [{ q: 'Nhập ký tự nào thường làm lộ lỗi SQL?', a: ["Dấu nháy đơn '", 'Dấu cách'], correct: 0 }],
+      understand: [{ q: 'UNION dùng để làm gì trong SQLi?', a: ['Nối thêm kết quả từ bảng/cột khác vào kết quả trả về', 'Xoá cơ sở dữ liệu'], correct: 0 }],
+      method: ['Thử một đầu vào "gãy" (ví dụ dấu nháy) và xem ứng dụng phản ứng ra sao.',
+        'Nếu không thấy lỗi hiện ra, điểm tiêm có thể nằm ở cookie hay API chứ không ở ô tìm kiếm.',
+        'Xác định đúng/sai bằng điều kiện luôn-đúng và luôn-sai.',
+        'Khi đã kiểm soát truy vấn, dùng UNION để kéo dữ liệu bảng khác; đếm số cột trước.'],
+      defense: ['Luôn dùng câu lệnh tham số hoá (prepared statement).', 'Không ghép chuỗi đầu vào vào SQL.', 'Tắt thông báo lỗi chi tiết ở production.'] },
+
+    { id: 'web-03', track: 'web', title: 'NetBox Admin – Command Injection', std: 'OWASP A03 · CWE-78', port: 8103,
+      scenario: 'Trang quản trị có tính năng "ping" thiết bị để kiểm tra kết nối. Mục tiêu: đọc một tệp bí mật trên máy chủ.',
+      plain: 'Nếu ứng dụng lấy thứ bạn gõ rồi ghép vào một lệnh hệ thống (như ping), bạn có thể nối thêm lệnh của mình vào sau.',
+      why: 'Giống SQLi nhưng với shell của hệ điều hành. Các ký tự như ; | && $(...) cho phép chạy thêm lệnh.',
+      example: 'Như nhờ ai đó "gọi cho số X"; nếu họ đọc nguyên văn, bạn thêm "...rồi mở két" là họ làm luôn.',
+      recognize: [{ q: 'Ký tự nào hay dùng để nối thêm lệnh shell?', a: ['; hoặc | hoặc &&', 'chữ cái thường'], correct: 0 }],
+      understand: [{ q: 'Vì sao đầu vào dạng số (count) cũng nguy hiểm?', a: ['Vì nếu không kiểm tra, nó vẫn bị ghép vào lệnh', 'Vì số luôn an toàn'], correct: 0 }],
+      method: ['Tìm mọi chỗ gửi dữ liệu lên: ô nhập, tham số phụ (số gói), header, API.',
+        'Thử nối một lệnh vô hại và quan sát đầu ra có đổi không.',
+        'Nếu đầu ra bị ẩn, suy luận qua trạng thái (thành công/thất bại) hoặc độ trễ.',
+        'Nếu có bộ lọc ký tự, tìm cách thay thế (khoảng trắng, xuống dòng, biến môi trường).'],
+      defense: ['Không gọi shell với dữ liệu người dùng; dùng API/thư viện trực tiếp.', 'Nếu buộc phải, truyền tham số dạng mảng, không ghép chuỗi.', 'Lọc theo danh sách cho phép (chỉ IP/hostname hợp lệ).'] },
+
+    { id: 'web-04', track: 'web', title: 'HelpDesk – Stored XSS (admin bot)', std: 'OWASP A03 · CWE-79', port: 8104,
+      scenario: 'Diễn đàn hỗ trợ. Một nhân viên hỗ trợ (bot) sẽ mở phiếu của bạn ít giây sau khi gửi. Mục tiêu: chiếm phiên của nhân viên đó.',
+      plain: 'Nếu trang hiển thị lại nội dung bạn gửi mà không "khử" mã, bạn có thể nhúng JavaScript. Khi người khác mở trang, mã chạy trên trình duyệt của họ.',
+      why: 'Trình duyệt không phân biệt được script của nhà phát triển với script lẫn trong nội dung. Nếu cookie phiên không đặt HttpOnly, script đọc được và gửi đi nơi khác.',
+      example: 'Như dán một tờ giấy có ghi "hãy đọc to mật khẩu của bạn" lên bảng tin; ai đọc tới cũng làm theo.',
+      recognize: [{ q: 'Nội dung nào có thể trở thành XSS?', a: ['Dữ liệu người dùng được in ra HTML mà không mã hoá', 'Ảnh nền của trang'], correct: 0 }],
+      understand: [{ q: 'Vì sao HttpOnly quan trọng với cookie phiên?', a: ['Ngăn JavaScript đọc cookie, nên XSS khó đánh cắp phiên hơn', 'Làm trang tải nhanh hơn'], correct: 0 }],
+      method: ['Gửi một phiếu có nội dung thử để xem nó được hiển thị lại thế nào (có bị mã hoá không).',
+        'Nếu <script> bị lọc, thử các vector khác (thuộc tính sự kiện trên thẻ như svg/img).',
+        'Nếu có bộ lọc/CSP, tìm chỗ hở (lọc không đệ quy, khoảng trắng quanh dấu =).',
+        'Mục tiêu là khiến trình duyệt của nhân viên gửi cookie của họ tới một endpoint bạn quan sát được.'],
+      defense: ['Mã hoá đầu ra theo ngữ cảnh (HTML, thuộc tính, JS).', 'Đặt cookie HttpOnly, SameSite.', 'Dùng CSP chặt để chặn script nội tuyến.'] },
+
+    { id: 'web-05', track: 'web', title: 'FitTrack – JWT yếu (xác thực sai)', std: 'OWASP A02/A07 · CWE-347', port: 8105,
+      scenario: 'API ứng dụng thể thao dùng token JWT. Mục tiêu: gọi được endpoint dành cho admin (/api/admin/report).',
+      plain: 'JWT là một "vé" gồm 3 phần, trong đó có chữ ký để chứng minh vé thật. Nếu server kiểm tra chữ ký hời hợt, bạn có thể tự làm vé.',
+      why: 'Các lỗi thường gặp: chấp nhận alg "none" (không chữ ký), dùng khoá bí mật quá yếu (đoán được), hoặc nhầm lẫn thuật toán (ký bằng khoá công khai RSA như thể là khoá HMAC).',
+      example: 'Như vé xem phim có tem chống giả; nếu nhân viên không soi tem, bạn in vé "ghế VIP" tuỳ ý.',
+      recognize: [{ q: 'Phần nào của JWT chứng minh tính xác thực?', a: ['Chữ ký (phần thứ ba)', 'Phần header'], correct: 0 }],
+      understand: [{ q: 'alg:"none" nghĩa là gì?', a: ['Token không có chữ ký; server lẽ ra phải từ chối', 'Token mã hoá mạnh nhất'], correct: 0 }],
+      method: ['Đăng nhập lấy token, giải mã phần payload (base64url) xem các claim (vd role).',
+        'Thử sửa claim (role=admin) và tạo lại token theo điểm yếu của bản này.',
+        'Kiểm tra server chấp nhận thuật toán nào; có công bố khoá công khai không.',
+        'Gửi token đã sửa kèm header Authorization: Bearer ... tới endpoint admin.'],
+      defense: ['Chốt cứng danh sách thuật toán khi verify.', 'Dùng khoá đủ mạnh, quản lý khoá tách biệt.', 'Không bao giờ dùng khoá công khai làm khoá HMAC.'] },
+
+    { id: 'web-06', track: 'web', title: 'DocuVault – Path Traversal', std: 'OWASP A01 · CWE-22', port: 8106,
+      scenario: 'Kho tài liệu cho tải tệp theo tên. Mục tiêu: đọc một tệp cấu hình nằm NGOÀI thư mục tài liệu.',
+      plain: 'Nếu ứng dụng ghép tên tệp bạn gửi vào một đường dẫn rồi mở ra, bạn có thể dùng "../" để đi ngược lên và với tới tệp khác.',
+      why: 'Đường dẫn do người dùng kiểm soát mà không được chuẩn hoá/giới hạn trong thư mục gốc.',
+      example: 'Như phiếu mượn sách ghi kệ A; nếu ghi "kệ A rồi đi ngược ra kho", thủ thư cứ thế dẫn bạn ra kho.',
+      recognize: [{ q: 'Chuỗi nào là dấu hiệu path traversal?', a: ['../ lặp lại trong tham số tên tệp', 'một địa chỉ email'], correct: 0 }],
+      understand: [{ q: 'Vì sao lọc "../" một lần là chưa đủ?', a: ['Có thể viết ....// để sau khi lọc còn lại ../', 'Vì server luôn an toàn'], correct: 0 }],
+      method: ['Xem request tải tệp dùng tham số gì cho tên tệp.',
+        'Thử đi ngược thư mục bằng ../ tới một tệp bạn biết tồn tại.',
+        'Nếu bị lọc, thử biến thể (….//, mã hoá URL, đường dẫn tuyệt đối).',
+        'Nếu có kiểm tra "nằm trong thư mục gốc", để ý thư mục anh em có cùng tiền tố tên.'],
+      defense: ['Chuẩn hoá đường dẫn rồi kiểm tra nằm trong thư mục gốc (so sánh có dấu /).', 'Chỉ cho phép tên tệp trong danh sách.', 'Lưu tệp ngoài web root, phục vụ qua id.'] },
+
+    { id: 'web-07', track: 'web', title: 'LinkPeek – SSRF', std: 'OWASP A10 · CWE-918', port: 8107,
+      scenario: 'Dịch vụ xem trước liên kết: bạn dán URL, server tải trang đó về. Mục tiêu: khiến server chạm tới một dịch vụ nội bộ chỉ mở trong mạng lab.',
+      plain: 'Khi server tự đi tải một URL do bạn cung cấp, bạn có thể trỏ nó vào mạng nội bộ của chính nó — nơi bạn không trực tiếp vào được.',
+      why: 'Server thường có đặc quyền mạng cao hơn bạn (thấy được dịch vụ nội bộ, metadata đám mây). Nếu không giới hạn đích đến, nó trở thành "người đưa thư" cho bạn.',
+      example: 'Như nhờ lễ tân toà nhà đi lấy giúp phong bì ở "phòng 101"; lễ tân vào được khu nội bộ mà khách thì không.',
+      recognize: [{ q: 'Tính năng nào dễ dính SSRF?', a: ['Chức năng để server tải/truy cập một URL người dùng nhập', 'Nút đổi giao diện sáng/tối'], correct: 0 }],
+      understand: [{ q: 'Vì sao chặn theo tên "localhost/metadata" là chưa đủ?', a: ['Có thể dùng IP thô, hoặc chuyển hướng từ một miền được phép', 'Vì tên luôn bị chặn hết'], correct: 0 }],
+      method: ['Xác nhận server thực sự tự đi tải URL (quan sát phản hồi/độ trễ).',
+        'Thử trỏ tới dịch vụ nội bộ bằng tên; nếu bị chặn, thử bằng IP thô.',
+        'Nếu chỉ cho phép một số miền (allowlist), tìm một endpoint của miền đó tự chuyển hướng vào trong.',
+        'Đọc kỹ thông báo lỗi — chúng hé lộ bộ lọc đang chặn gì.'],
+      defense: ['Dùng allowlist đích đến và KHÔNG đi theo chuyển hướng.', 'Chặn dải IP nội bộ sau khi phân giải DNS.', 'Tách mạng, cấp token ngắn hạn cho dịch vụ nội bộ.'] },
+
+    { id: 'web-08', track: 'web', title: 'Vexa Agency – Security Misconfiguration', std: 'OWASP A05 · CWE-200', port: 8108,
+      scenario: 'Website marketing triển khai vội. Mục tiêu: tìm thông tin bị lộ do cấu hình sai rồi dùng nó vào trang quản trị.',
+      plain: 'Nhiều vụ lộ dữ liệu không do kỹ thuật cao siêu, mà vì bật nhầm chế độ debug, để lộ tệp .env, bật liệt kê thư mục, hoặc để bản sao lưu lộ thiên.',
+      why: 'Cấu hình mặc định/tạm thời bị đẩy lên production. Những thứ tiện cho lập trình viên lại thành cửa cho kẻ tấn công.',
+      example: 'Như chuyển nhà xong để nguyên thùng đồ có dán nhãn "giấy tờ quan trọng" ngoài vỉa hè.',
+      recognize: [{ q: 'Tệp nào lộ ra là nguy hiểm?', a: ['.env, .git/, *.bak chứa cấu hình/bí mật', 'favicon.ico'], correct: 0 }],
+      understand: [{ q: 'Chế độ debug bật ở production gây hại gì?', a: ['Trang lỗi có thể in ra biến, cấu hình, bí mật', 'Làm web đẹp hơn'], correct: 0 }],
+      method: ['Dò các tệp/thư mục hay bị quên: /.env, /backup/, /.git/, *.bak.',
+        'Xem robots.txt và thử liệt kê thư mục.',
+        'Gửi đầu vào sai kiểu để kích hoạt trang lỗi; xem nó có lộ cấu hình không.',
+        'Ghép thông tin lộ (token/mật khẩu) để vào khu quản trị.'],
+      defense: ['Tắt debug, ẩn thông tin lỗi ở production.', 'Chặn phục vụ tệp ẩn và sao lưu.', 'Quy trình triển khai chuẩn, rà soát cấu hình.'] },
+  ];
+
+  // ---- state -------------------------------------------------------------
+  var state = { agent: null, labs: {}, open: null, level: {}, authed: false, openMode: false };
+
+  function labMeta(id) { for (var i = 0; i < LABS.length; i++) if (LABS[i].id === id) return LABS[i]; return null; }
+
+  function refreshStatus() {
+    return j('GET', '/status?email=' + encodeURIComponent(email())).then(function (s) {
+      state.agent = true; state.labs = {};
+      state.openMode = !!s.open;
+      state.authed = s.open || !!s.authorized;
+      (s.labs || []).forEach(function (l) { state.labs[l.id] = l; });
+    }).catch(function () { state.agent = false; });
+  }
+
+  function allowed() { return state.openMode || state.authed; }
+
+  // ---- rendering ---------------------------------------------------------
+  function view() { return document.getElementById('ctf-labs-view'); }
+
+  function render() {
+    var v = view(); if (!v) return;
+    v.innerHTML = '';
+    v.appendChild(agentBar());
+    // Khoá quyền: agent đang bật nhưng email chưa được cấp quyền
+    if (state.agent && !allowed()) { v.appendChild(lockPanel()); return; }
+    TRACKS.forEach(function (t) {
+      v.appendChild(h('div', { class: 'ctflab-track-h' },
+        '<span class="ctflab-track-ic">' + t.icon + '</span><div><div class="ctflab-track-t">' + esc(t.title) +
+        '</div><div class="ctflab-track-d">' + esc(t.desc) + '</div></div>'));
+      var grid = h('div', { class: 'ctflab-grid' });
+      LABS.filter(function (l) { return l.track === t.id; }).forEach(function (l) { grid.appendChild(card(l)); });
+      v.appendChild(grid);
+    });
+  }
+
+  function agentBar() {
+    var ok = state.agent;
+    var bar = h('div', { class: 'ctflab-agent ' + (ok ? 'on' : 'off') });
+    if (ok) {
+      bar.innerHTML = '<span class="dot"></span> Lab agent đang chạy tại <code>' + AGENT + '</code>. ' +
+        'Bấm <b>Khởi động</b> ở một bài để dựng lab trên máy bạn.';
+    } else {
+      bar.innerHTML = '<span class="dot"></span> <b>Chưa thấy lab agent.</b> Các lab chạy bằng Docker trên máy bạn. ' +
+        'Mở terminal trong thư mục dự án và chạy:<br><code>cd ' + REPO + ' &amp;&amp; ./lab agent</code> ' +
+        '<button id="ctflab-recheck" class="ctflab-btn sm">Kiểm tra lại</button>' +
+        '<div class="ctflab-note">Cần Docker + Python 3. Lab chỉ mở ở 127.0.0.1, không ra Internet.</div>';
+    }
+    return bar;
+  }
+
+  function lockPanel() {
+    var e = email();
+    var who = e ? ('Email đang đăng nhập: <code>' + esc(e) + '</code>') : 'Bạn chưa đăng nhập.';
+    return h('div', { class: 'ctflab-lock' },
+      '<div class="ctflab-lock-ic">🔒</div>' +
+      '<div class="ctflab-lock-t">Phần Lab Khai Thác bị giới hạn</div>' +
+      '<p>Chỉ tài khoản có <b>email được cấp quyền</b> mới làm được lab Docker. ' + who + '</p>' +
+      '<p class="ctflab-note">Nếu đây là máy của bạn: thêm email vào <code>labs/authorized_emails.local.txt</code> ' +
+      '(mỗi dòng một email) rồi khởi động lại lab agent. Đăng nhập đúng email đó rồi bấm "Kiểm tra lại".</p>' +
+      '<button id="ctflab-recheck" class="ctflab-btn sm">Kiểm tra lại</button>');
+  }
+
+  function card(l) {
+    var st = state.labs[l.id] || {};
+    var running = st.running;
+    var solved = (st.solved || []).length;
+    var total = st.flags || 0;
+    var lv = state.level[l.id] || (st.level) || 'easy';
+    var c = h('div', { class: 'ctflab-card' + (state.open === l.id ? ' open' : '') });
+    var badge = running ? '<span class="ctflab-b run">● đang chạy</span>' :
+      '<span class="ctflab-b idle">○ tắt</span>';
+    var done = total && solved >= total ? '<span class="ctflab-b done">✔ đã giải</span>' : '';
+    c.appendChild(h('div', { class: 'ctflab-card-h', 'data-id': l.id },
+      '<div><div class="ctflab-card-t">' + esc(l.title) + '</div>' +
+      '<div class="ctflab-card-s">' + esc(l.std) + '</div></div>' +
+      '<div class="ctflab-badges">' + done + badge + '</div>'));
+    if (state.open === l.id) c.appendChild(detail(l, st, lv, running));
+    return c;
+  }
+
+  function quizBlock(title, items, key) {
+    var wrap = h('div', { class: 'ctflab-quiz' }, '<div class="ctflab-sub">' + title + '</div>');
+    items.forEach(function (it, idx) {
+      var qd = h('div', { class: 'ctflab-q' });
+      qd.appendChild(h('div', { class: 'ctflab-q-t' }, esc(it.q)));
+      it.a.forEach(function (ans, ai) {
+        var b = h('button', { class: 'ctflab-opt', 'data-k': key + idx, 'data-ai': ai, 'data-ok': it.correct === ai ? '1' : '0' }, esc(ans));
+        qd.appendChild(b);
+      });
+      wrap.appendChild(qd);
+    });
+    return wrap;
+  }
+
+  function detail(l, st, lv, running) {
+    var d = h('div', { class: 'ctflab-detail' });
+    var steps = '';
+    steps += sec('🎯 Bối cảnh', esc(l.scenario));
+    steps += sec('💬 Nói nôm na', esc(l.plain));
+    steps += sec('🔍 Vì sao có lỗ hổng', esc(l.why));
+    steps += sec('🧩 Ví dụ dễ hình dung', esc(l.example));
+    d.innerHTML = steps;
+    d.appendChild(quizBlock('① Nhận biết', l.recognize, l.id + '-r'));
+    d.appendChild(quizBlock('② Thông hiểu', l.understand, l.id + '-u'));
+    // methodology (the only hints)
+    d.appendChild(h('div', { class: 'ctflab-method' },
+      '<div class="ctflab-sub">③ Phương pháp (gợi ý tư duy — không phải lời giải)</div><ul>' +
+      l.method.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>'));
+    // lab control
+    d.appendChild(control(l, st, lv, running));
+    // defense
+    d.appendChild(h('div', { class: 'ctflab-defense' },
+      '<div class="ctflab-sub">🛡️ Phòng thủ (bước ⑥)</div><ul>' +
+      l.defense.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') +
+      '</ul><div class="ctflab-note">Xác nhận bản vá: khởi động lại ở chế độ "Đã vá" rồi thử lại đường khai thác — nó phải thất bại.</div>'));
+    return d;
+  }
+
+  function sec(title, body) {
+    return '<div class="ctflab-step"><div class="ctflab-sub">' + title + '</div><p>' + body + '</p></div>';
+  }
+
+  function control(l, st, lv, running) {
+    var box = h('div', { class: 'ctflab-control' });
+    var levels = ['easy', 'medium', 'hard'];
+    var names = { easy: 'Dễ', medium: 'Vừa', hard: 'Khó' };
+    var levelBtns = levels.map(function (x) {
+      return '<button class="ctflab-lv' + (x === lv ? ' on' : '') + '" data-id="' + l.id + '" data-lv="' + x + '">' + names[x] + '</button>';
+    }).join('');
+    var entry = '';
+    if (running) {
+      var e = (st.entry || []);
+      entry = '<div class="ctflab-entry">' + e.map(function (x) {
+        return x.url ? '🔗 <a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.url) + '</a>'
+          : '<span>' + esc(x.label + ': ' + (x.cmd || '')) + '</span>';
+      }).join('<br>') + '</div>';
+    }
+    if (!state.agent) {
+      box.innerHTML = '<div class="ctflab-sub">④ Thực hành</div><div class="ctflab-note">Khởi động lab agent (ở trên) để bật nút dựng lab.</div>';
+      return box;
+    }
+    box.innerHTML = '<div class="ctflab-sub">④ Thực hành</div>' +
+      '<div class="ctflab-lvrow">Mức độ: ' + levelBtns + '</div>' +
+      '<div class="ctflab-actions">' +
+      '<button class="ctflab-btn start" data-id="' + l.id + '">' + (running ? '↻ Dựng lại' : '▶ Khởi động') + '</button>' +
+      (running ? '<button class="ctflab-btn patched" data-id="' + l.id + '">🛡️ Chạy bản đã vá</button>' +
+        '<button class="ctflab-btn stop" data-id="' + l.id + '">■ Dừng</button>' : '') +
+      '</div>' + entry +
+      '<div class="ctflab-flag">' +
+      '<input class="ctflab-flag-in" data-id="' + l.id + '" placeholder="Dán flag: NETLAB{...}">' +
+      '<button class="ctflab-btn submit" data-id="' + l.id + '">Nộp flag</button>' +
+      '<span class="ctflab-flag-msg" id="ctflab-msg-' + l.id + '"></span></div>';
+    return box;
+  }
+
+  // ---- actions -----------------------------------------------------------
+  function setBusy(id, txt) {
+    var m = document.getElementById('ctflab-msg-' + id);
+    if (m) { m.textContent = txt; m.className = 'ctflab-flag-msg busy'; }
+  }
+
+  function doStart(id, patched) {
+    var lv = state.level[id] || (state.labs[id] && state.labs[id].level) || 'easy';
+    var card = document.querySelector('.ctflab-card.open .ctflab-btn.start');
+    if (card) card.textContent = '… đang dựng (có thể mất ~20s)';
+    j('POST', '/start', { id: id, level: lv, patched: !!patched }).then(function (r) {
+      if (r._status === 403) { alert(r.error || 'Email chưa được cấp quyền làm lab.'); return refreshStatus().then(render); }
+      return refreshStatus().then(render);
+    }).catch(function () {
+      alert('Không dựng được lab. Kiểm tra Docker đang chạy và lab agent còn mở.');
+    });
+  }
+  function doStop(id) { j('POST', '/stop', { id: id }).then(refreshStatus).then(render); }
+  function doSubmit(id) {
+    var inp = document.querySelector('.ctflab-flag-in[data-id="' + id + '"]');
+    if (!inp || !inp.value.trim()) return;
+    setBusy(id, 'Đang kiểm tra…');
+    j('POST', '/submit', { id: id, flag: inp.value.trim() }).then(function (r) {
+      var m = document.getElementById('ctflab-msg-' + id);
+      if (r._status === 403) { m.textContent = '✘ ' + (r.error || 'Chưa được cấp quyền'); m.className = 'ctflab-flag-msg no'; return; }
+      if (r.ok) { m.textContent = '✔ Chính xác! (' + r.solved.length + '/' + r.total + ')'; m.className = 'ctflab-flag-msg ok'; refreshStatus().then(render); }
+      else { m.textContent = '✘ ' + (r.msg || 'Flag không đúng'); m.className = 'ctflab-flag-msg no'; }
+    }).catch(function () { setBusy(id, 'Lỗi kết nối agent.'); });
+  }
+
+  // ---- events (delegated) ------------------------------------------------
+  function onClick(ev) {
+    var t = ev.target.closest ? ev.target.closest('[data-id],[data-k],#ctflab-recheck') : null;
+    if (!t) return;
+    if (t.id === 'ctflab-recheck') { refreshStatus().then(render); return; }
+    if (t.classList.contains('ctflab-card-h')) { state.open = state.open === t.getAttribute('data-id') ? null : t.getAttribute('data-id'); render(); return; }
+    if (t.classList.contains('ctflab-opt')) {
+      var ok = t.getAttribute('data-ok') === '1';
+      t.parentNode.querySelectorAll('.ctflab-opt').forEach(function (o) { o.classList.remove('ok', 'no'); });
+      t.classList.add(ok ? 'ok' : 'no'); return;
+    }
+    if (t.classList.contains('ctflab-lv')) { state.level[t.getAttribute('data-id')] = t.getAttribute('data-lv'); render(); return; }
+    if (t.classList.contains('start')) { doStart(t.getAttribute('data-id'), false); return; }
+    if (t.classList.contains('patched')) { doStart(t.getAttribute('data-id'), true); return; }
+    if (t.classList.contains('stop')) { doStop(t.getAttribute('data-id')); return; }
+    if (t.classList.contains('submit')) { doSubmit(t.getAttribute('data-id')); return; }
+  }
+
+  // ---- view toggling (3rd mode alongside roadmap/arena) ------------------
+  function showLabs() {
+    var rv = document.getElementById('ctf-roadmap-view'), av = document.getElementById('ctf-arena-view'), lvv = view();
+    var rb = document.getElementById('ctf-toggle-roadmap-btn'), ab = document.getElementById('ctf-toggle-arena-btn'), lb = document.getElementById('ctf-toggle-labs-btn');
+    if (rv) rv.classList.add('hidden'); if (av) av.classList.add('hidden'); if (lvv) lvv.classList.remove('hidden');
+    if (rb) rb.classList.remove('active'); if (ab) ab.classList.remove('active'); if (lb) lb.classList.add('active');
+    refreshStatus().then(render);
+  }
+  function hideLabs() {
+    var lvv = view(), lb = document.getElementById('ctf-toggle-labs-btn');
+    if (lvv) lvv.classList.add('hidden'); if (lb) lb.classList.remove('active');
+  }
+
+  function init() {
+    var lb = document.getElementById('ctf-toggle-labs-btn');
+    if (!lb) return;
+    lb.addEventListener('click', showLabs);
+    var rb = document.getElementById('ctf-toggle-roadmap-btn'), ab = document.getElementById('ctf-toggle-arena-btn');
+    if (rb) rb.addEventListener('click', hideLabs);
+    if (ab) ab.addEventListener('click', hideLabs);
+    var v = view(); if (v) v.addEventListener('click', onClick);
+    window.CTFLabs = { showLabs: showLabs, refresh: function () { return refreshStatus().then(render); } };
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+})();

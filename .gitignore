@@ -10,3 +10,10 @@ deploy_package.zip
 *.wmv
 *.bin
 scratch/
+
+# NETLAB lab allowlist (chứa email thật - không commit)
+labs/authorized_emails.local.txt
+~/.netlab/
+
+# Mã nguồn lab giữ ở repo private, không public
+/labs/
