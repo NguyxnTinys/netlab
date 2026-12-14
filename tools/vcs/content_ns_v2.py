@@ -22,8 +22,8 @@ MODULES = [
     ('3.3', 'Phần 3 – Chống xâm nhập mạng (Secure against network intrusions)'),
     ('3.4', 'Phần 4 – Gia cố an ninh (Security hardening)'),
 ]
-# 20 câu/module, cân bằng độ khó
-TARGET = [('Nhận biết', 6), ('Thông hiểu', 8), ('Vận dụng', 6)]
+# 12 câu/module (48 câu/60 phút), cân bằng độ khó
+TARGET = [('Nhận biết', 4), ('Thông hiểu', 4), ('Vận dụng', 4)]
 LEVEL_ORDER = {'Nhận biết': 0, 'Thông hiểu': 1, 'Vận dụng': 2}
 LETTER = {'A': 0, 'B': 1, 'C': 2, 'D': 3}
 
@@ -47,18 +47,19 @@ def _pick_module(items):
     by = {}
     for d in sorted(items, key=lambda x: x['id']):
         by.setdefault(d['level'], []).append(d)
+    total = sum(n for _, n in TARGET)
     chosen = []
     for lv, n in TARGET:
         chosen += _even(by.get(lv, []), n)
     # bù nếu thiếu (hiếm) bằng câu còn lại theo id
-    if len(chosen) < 20:
+    if len(chosen) < total:
         picked = {d['id'] for d in chosen}
         for d in sorted(items, key=lambda x: x['id']):
             if d['id'] not in picked:
                 chosen.append(d)
-                if len(chosen) >= 20:
+                if len(chosen) >= total:
                     break
-    chosen = chosen[:20]
+    chosen = chosen[:total]
     chosen.sort(key=lambda d: (LEVEL_ORDER.get(d['level'], 9), d['id']))
     return chosen
 
@@ -93,7 +94,7 @@ def build():
             part_items.append(_mcq(d, 'q%d' % qn))
         parts.append({
             'id': 'p%d' % pi, 'title': ptitle, 'points': len(picked),
-            'suggestMin': 14, 'goal': 'Trắc nghiệm có giải thích; chấm tự động.',
+            'suggestMin': 15, 'goal': 'Trắc nghiệm có giải thích; chấm tự động.',
             'items': part_items,
         })
 

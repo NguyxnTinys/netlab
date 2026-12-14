@@ -13,13 +13,14 @@ import content_ns_v2 as base
 
 MODULES = base.MODULES  # [(moduleId, tiêu đề phần), ...]
 
+# (eid, short, title, level, adj, goal, số câu/module) — cân cho 60 phút theo độ khó
 SERIES = [
     ('vcs05', 'Đề 05', 'Đề 05 – Network Security · Cơ bản (Nhận biết)', 'Nhận biết', 'cơ bản',
-     'nắm vững khái niệm, thành phần và thuật ngữ mạng'),
+     'nắm vững khái niệm, thành phần và thuật ngữ mạng', 15),
     ('vcs06', 'Đề 06', 'Đề 06 – Network Security · Trung bình (Thông hiểu)', 'Thông hiểu', 'trung bình',
-     'hiểu cách hoạt động của giao thức, thiết bị và cơ chế bảo vệ'),
+     'hiểu cách hoạt động của giao thức, thiết bị và cơ chế bảo vệ', 12),
     ('vcs07', 'Đề 07', 'Đề 07 – Network Security · Nâng cao (Vận dụng)', 'Vận dụng', 'nâng cao',
-     'vận dụng vào tình huống thực tế: phân tích, chọn biện pháp, xử lý sự cố'),
+     'vận dụng vào tình huống thực tế: phân tích, chọn biện pháp, xử lý sự cố', 10),
 ]
 
 
@@ -28,13 +29,13 @@ def _pick_level(items, level, n=20):
     return base._even(pool, n)
 
 
-def build_one(eid, short, title, level, adj, goal):
+def build_one(eid, short, title, level, adj, goal, nper):
     c3 = base._load_course3()
     parts = []
     qn = 0
     for pi, (mod, ptitle) in enumerate(MODULES, start=1):
         items = [d for d in c3 if d.get('moduleId') == mod]
-        picked = _pick_level(items, level, 20)
+        picked = _pick_level(items, level, nper)
         part_items = [{
             'type': 'section', 'id': 's%d' % pi,
             'title': '%s — %d câu (%d điểm)' % (ptitle, len(picked), len(picked)),
@@ -45,7 +46,7 @@ def build_one(eid, short, title, level, adj, goal):
             part_items.append(base._mcq(d, 'q%d' % qn))
         parts.append({
             'id': 'p%d' % pi, 'title': ptitle, 'points': len(picked),
-            'suggestMin': 14, 'goal': 'Trắc nghiệm có giải thích; chấm tự động.',
+            'suggestMin': 15, 'goal': 'Trắc nghiệm có giải thích; chấm tự động.',
             'items': part_items,
         })
 
