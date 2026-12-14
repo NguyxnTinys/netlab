@@ -93,7 +93,7 @@ def build():
             part_items.append(_mcq(d, 'q%d' % qn))
         parts.append({
             'id': 'p%d' % pi, 'title': ptitle, 'points': len(picked),
-            'suggestMin': 18, 'goal': 'Trắc nghiệm có giải thích; chấm tự động.',
+            'suggestMin': 14, 'goal': 'Trắc nghiệm có giải thích; chấm tự động.',
             'items': part_items,
         })
 
@@ -110,7 +110,7 @@ def build():
         'id': 'vcs04',
         'title': 'Đề 04 – Network Security V2 (Trắc nghiệm · Google Cyber C3)',
         'short': 'Đề 04',
-        'durationMin': 75,
+        'durationMin': 60,
         'intro': intro,
         'parts': parts,
         'artifacts': {},
