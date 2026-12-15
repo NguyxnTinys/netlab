@@ -63,7 +63,6 @@ def _with_gloss(q, explain):
 def assemble(eid, short, title, intro_tail, parts):
     out_parts = []
     qn = 0
-    theory = THEORY.get(eid, [])
     for pi, (ptitle, items) in enumerate(parts, start=1):
         part_items = [{
             'type': 'section', 'id': 's%d' % pi,
@@ -82,7 +81,6 @@ def assemble(eid, short, title, intro_tail, parts):
         out_parts.append({
             'id': 'p%d' % pi, 'title': ptitle, 'points': len(items),
             'suggestMin': 15, 'goal': 'Trắc nghiệm có giải thích; chấm tự động.',
-            'theory': theory[pi - 1] if pi - 1 < len(theory) else '',
             'items': part_items,
         })
 
@@ -97,5 +95,6 @@ def assemble(eid, short, title, intro_tail, parts):
 
     return {
         'id': eid, 'title': title, 'short': short, 'durationMin': 60,
-        'intro': intro, 'parts': out_parts, 'artifacts': {},
+        'intro': intro, 'theory': THEORY.get(eid, ''),
+        'parts': out_parts, 'artifacts': {},
     }
