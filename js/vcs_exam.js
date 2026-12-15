@@ -576,6 +576,7 @@
                 <div><h2 class="text-base sm:text-lg font-extrabold text-slate-100">${esc(part.title)}</h2>
                 <div class="text-xs text-slate-400">🎯 ${esc(part.goal)} · Gợi ý ${part.suggestMin} phút · ${part.points} điểm
                 ${window.vcsPractice && (state.mode === 'free' || state.submitted) ? ` · <a href="#" class="text-cyan-300 underline" data-action="p-part" data-part="${part.id}">📖 Ôn lý thuyết & luyện phần này</a>` : ''}</div></div>
+                ${state.mode === 'free' && !state.submitted ? '<div class="text-xs text-emerald-300/90 bg-emerald-950/20 border border-emerald-700/40 rounded-lg px-3 py-2">📖 Chế độ luyện tự do: chọn đáp án là <b>lộ đúng/sai và giải thích ngay</b> (mỗi câu chỉ chọn một lần). Bấm “🔁 Làm lại” để luyện lại từ đầu.</div>' : ''}
                 ${part.items.map(renderItem).join('')}
                 <div class="flex justify-between pt-2">
                     ${navBtn(part, -1)}${navBtn(part, 1)}
@@ -632,6 +633,8 @@
     const modelBox = (title, body, open = true) => `<details class="mt-3 rounded-xl border border-emerald-700/40 bg-emerald-950/15 p-3" ${open ? 'open' : ''}>
         <summary class="cursor-pointer text-xs font-bold text-emerald-300">${title}</summary><div class="text-xs text-slate-300 leading-relaxed mt-2">${md(body)}</div></details>`;
 
+    const mcqVerdict = (it, a) => `<div class="mt-2 text-xs font-semibold ${a === it.answer ? 'text-emerald-300' : 'text-rose-300'}">${a === it.answer ? '✔ Chính xác!' : '✘ Chưa đúng — đáp án đúng được tô xanh ở trên. Đọc kỹ giải thích bên dưới.'}</div>`;
+
     function renderItem(it) {
         const dis = state.submitted ? 'disabled' : '';
         const a = state.answers[it.id];
@@ -642,15 +645,18 @@
         }
         let body = '';
         if (it.type === 'mcq') {
+            // Luyện tự do: lộ đáp án + giải thích ngay khi chọn; thi thử: chỉ lộ sau khi nộp.
+            const liveFree = state.mode === 'free' && !state.submitted && a !== undefined;
+            const reveal = state.submitted || liveFree;
             const order = state.order[it.id] || it.options.map((_, i) => i);
             body = `<div class="space-y-1.5">${order.map((oi, k) => {
                 let cls = 'border-slate-700 hover:border-cyan-600/60';
-                if (state.submitted) cls = oi === it.answer ? 'border-emerald-500/80 bg-emerald-950/30' : a === oi ? 'border-rose-500/80 bg-rose-950/30' : 'border-slate-800 opacity-70';
+                if (reveal) cls = oi === it.answer ? 'border-emerald-500/80 bg-emerald-950/30' : a === oi ? 'border-rose-500/80 bg-rose-950/30' : 'border-slate-800 opacity-70';
                 else if (a === oi) cls = 'border-cyan-500 bg-cyan-950/30';
-                return `<label class="flex items-start gap-2 p-2 rounded-lg border ${cls} cursor-pointer text-sm text-slate-200">
-                    <input type="radio" name="vcs-${it.id}" class="mt-1" data-action="mcq" data-item="${it.id}" data-opt="${oi}" ${a === oi ? 'checked' : ''} ${dis}>
+                return `<label class="flex items-start gap-2 p-2 rounded-lg border ${cls} ${reveal ? 'cursor-default' : 'cursor-pointer'} text-sm text-slate-200">
+                    <input type="radio" name="vcs-${it.id}" class="mt-1" data-action="mcq" data-item="${it.id}" data-opt="${oi}" ${a === oi ? 'checked' : ''} ${reveal ? 'disabled' : ''}>
                     <span><b class="text-cyan-300 mr-1">${LETTERS[k]}.</b>${inlineMd(it.options[oi])}</span></label>`;
-            }).join('')}</div>${state.submitted ? modelBox('💡 Giải thích', it.explain) : ''}`;
+            }).join('')}</div>${liveFree ? mcqVerdict(it, a) : ''}${reveal ? modelBox('💡 Giải thích', it.explain) : ''}`;
         } else if (it.type === 'input') {
             const ok = state.submitted ? checkInput(it, a) : null;
             body = `<input type="text" class="vcs-in w-full ${ok === null ? '' : ok ? '!border-emerald-500' : '!border-rose-500'}" data-field="answer" data-item="${it.id}" value="${esc(a || '')}" placeholder="${esc(it.placeholder || 'Nhập đáp án')}" ${dis}>
