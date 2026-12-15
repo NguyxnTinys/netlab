@@ -116,7 +116,7 @@ def _with_gloss(q, explain):
     return explain + block
 
 
-def assemble(eid, short, title, intro_tail, parts):
+def assemble(eid, short, title, intro_tail, parts, theory=None, intro_head=None, duration=60):
     out_parts = []
     qn = 0
     for pi, (ptitle, items) in enumerate(parts, start=1):
@@ -143,16 +143,18 @@ def assemble(eid, short, title, intro_tail, parts):
         })
 
     intro = (
-        'Bối cảnh: **Đề chuẩn JD – Vận hành Hạ tầng An ninh (IS)** cho khách hàng doanh nghiệp vừa và nhỏ. '
+        (intro_head or 'Bối cảnh: **Đề chuẩn JD – Vận hành Hạ tầng An ninh (IS)** cho khách hàng doanh nghiệp vừa và nhỏ. ')
         + intro_tail + '\n\n'
         '- **%d câu trắc nghiệm** chia %d phần, **chấm tự động**, mỗi câu kèm giải thích.\n'
         '- Các phương án được đặt **dài tương đương và có yếu tố gây nhiễu** (near-miss thuật ngữ) — '
         'đọc kỹ, đừng chọn theo cảm giác độ dài.\n'
-        '- Bám sát mô tả công việc để **tự đánh giá mức sẵn sàng phỏng vấn vị trí hạ tầng IS**.'
+        + ('- Mỗi phần là **một mục nhỏ của module** (5–7 câu, từ Nhận biết → Phân tích) — làm hết để ôn trọn module.'
+           if intro_head else
+           '- Bám sát mô tả công việc để **tự đánh giá mức sẵn sàng phỏng vấn vị trí hạ tầng IS**.')
     ) % (qn, len(parts))
 
     return {
-        'id': eid, 'title': title, 'short': short, 'durationMin': 60,
-        'intro': intro, 'theory': THEORY.get(eid, ''),
+        'id': eid, 'title': title, 'short': short, 'durationMin': duration,
+        'intro': intro, 'theory': theory if theory is not None else THEORY.get(eid, ''),
         'parts': out_parts, 'artifacts': {},
     }

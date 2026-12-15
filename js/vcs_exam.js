@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_2';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_3';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -563,15 +563,16 @@
         exam = null;
         state = null;
         const hist = readJSON(LS_HIST, []);
-        const cards = exams().map((ex) => {
+        const isMod = (ex) => /^vcsm\d/.test(ex.id);
+        const card = (ex) => {
             const st = loadState(ex.id);
             const inProgress = st && !st.submitted;
             const done = st && st.submitted;
             const left = inProgress && st.mode === 'timed' ? st.durationSec - (Date.now() - st.startedAt) / 1000 : null;
             return `<div class="glass-card p-5 flex flex-col gap-3">
                 <div class="flex items-start gap-3">
-                    <div class="w-11 h-11 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 flex items-center justify-center text-xl">🛡️</div>
-                    <div class="flex-1"><div class="text-[11px] uppercase tracking-wider text-cyan-400 font-bold">${esc(ex.short)} · 120 phút · 100 điểm</div>
+                    <div class="w-11 h-11 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 flex items-center justify-center text-xl">${isMod(ex) ? '📚' : '🛡️'}</div>
+                    <div class="flex-1"><div class="text-[11px] uppercase tracking-wider text-cyan-400 font-bold">${esc(ex.short)} · ${ex.durationMin}′ · ${ex.parts.reduce((t, p) => t + p.points, 0)} điểm${isMod(ex) ? ` · ${ex.parts.length} mục` : ''}</div>
                     <h3 class="text-base font-bold text-slate-100 leading-snug">${esc(ex.title.replace(/^Đề \d+ – /, ''))}</h3></div>
                 </div>
                 <div class="text-xs text-slate-400 leading-relaxed">${md(ex.intro.split('\n\n')[0])}</div>
@@ -580,15 +581,17 @@
                 <div class="flex flex-wrap gap-2 mt-auto">
                     ${inProgress ? `<button class="btn-primary text-xs py-2 px-3" data-action="resume" data-exam="${ex.id}">▶️ Tiếp tục</button>` : ''}
                     ${done ? `<button class="btn-primary text-xs py-2 px-3" data-action="resume" data-exam="${ex.id}">📊 Xem kết quả</button>` : ''}
-                    <button class="${st ? 'btn-secondary' : 'btn-primary'} text-xs py-2 px-3" data-action="start" data-mode="timed" data-exam="${ex.id}">⏱️ Thi thử 120′</button>
+                    <button class="${st ? 'btn-secondary' : 'btn-primary'} text-xs py-2 px-3" data-action="start" data-mode="timed" data-exam="${ex.id}">⏱️ Thi thử ${ex.durationMin}′</button>
                     <button class="btn-secondary text-xs py-2 px-3" data-action="start" data-mode="free" data-exam="${ex.id}">📖 Luyện tự do</button>
                 </div>
             </div>`;
-        }).join('');
+        };
+        const cards = exams().filter((ex) => !isMod(ex)).map(card).join('');
+        const modCards = exams().filter(isMod).map(card).join('');
         const p0 = exams()[0];
         const structure = p0 ? p0.parts.map((p, i) => `<tr><td>Phần ${i + 1}</td><td>${esc(p.title.replace(/^Phần \d – /, ''))}</td><td>${p.suggestMin}′</td><td>${p.points}</td></tr>`).join('') : '';
         const histRows = hist.slice().reverse().slice(0, 15).map((h) => `<tr>
-            <td>${fmtDate(h.submittedAt)}</td><td>${esc(h.short || h.examId)}</td><td>${h.mode === 'timed' ? '⏱️ 120′' : '📖 Tự do'}</td>
+            <td>${fmtDate(h.submittedAt)}</td><td>${esc(h.short || h.examId)}</td><td>${h.mode === 'timed' ? '⏱️ Thi thử' : '📖 Tự do'}</td>
             <td class="font-mono">${fmtClock(h.usedSec)}</td>
             <td>${h.parts.map((p) => `<span class="font-mono">${fmtPts(p.score)}/${p.max}</span>`).join(' · ')}</td>
             <td class="font-bold ${h.score >= 70 ? 'text-emerald-300' : h.score >= 50 ? 'text-amber-300' : 'text-rose-300'}">${fmtPts(h.score)}</td></tr>`).join('');
@@ -604,6 +607,8 @@
             </div>
             ${window.vcsPractice ? window.vcsPractice.homeSection() : ''}
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">${cards}</div>
+            ${modCards ? `<h3 class="text-base font-extrabold text-violet-300 mt-6">📚 Ôn theo Module khoá học — mỗi phần là một mục nhỏ (5–7 câu)</h3>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-3">${modCards}</div>` : ''}
             <div class="glass-card p-5 mt-4">
                 <div class="flex items-center justify-between mb-2"><h3 class="text-sm font-bold text-slate-100">📈 Lịch sử thi thử</h3>
                 ${hist.length ? '<button class="btn-secondary text-[11px] py-1 px-2" data-action="clear-history">Xóa lịch sử</button>' : ''}</div>
@@ -836,7 +841,7 @@
             const now = document.getElementById('vcs-now');
             if (now) now.style.left = `${Math.min(100, ((Date.now() - state.startedAt) / 1000 / state.durationSec) * 100)}%`;
             if (left <= 0) {
-                toast('⏰ Hết 120 phút – bài đã được tự động nộp.', 'warn');
+                toast(`⏰ Hết ${exam.durationMin} phút – bài đã được tự động nộp.`, 'warn');
                 submit(true);
             }
         } else {
