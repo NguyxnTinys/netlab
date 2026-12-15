@@ -51,6 +51,62 @@ def _gloss(q):
     return hits
 
 
+_L = 'ABCD'
+_LET = re.compile(r'(?<![0-9A-Za-zÀ-ỹ`_\-])([A-D])(?![0-9A-Za-zÀ-ỹ`_\-])')
+_HEAD = re.compile(r'^((?:[A-D])(?:\s*(?:,|/|và|&)\s*[A-D])*)\s*(?:[:\-–—]\s*)?(?=\S)(.*)$', re.S)
+
+
+def _clauses(e):
+    """Tách câu theo ';' / '. ' / ', X là' — bỏ qua phần trong `code`."""
+    out, cur, code, i = [], '', False, 0
+    while i < len(e):
+        ch = e[i]
+        if ch == '`':
+            code = not code
+        if not code and (ch == ';' or (ch == '.' and (i + 1 == len(e) or e[i + 1] == ' '))
+                         or (ch == ',' and re.match(r',\s+[A-D]\s+(là|=|:)', e[i:]))):
+            out.append(cur.strip())
+            cur = ''
+            i += 1
+            continue
+        cur += ch
+        i += 1
+    if cur.strip():
+        out.append(cur.strip())
+    return [c for c in out if c]
+
+
+def _parse_explain(e):
+    """Lời giải dạng chuỗi cũ: 'lý do đúng. B là …; C …; D …' (chữ cái theo thứ tự GỐC).
+    Trả (core, {chữ gốc: lý do})."""
+    core, per = [], {}
+    for c in _clauses(e):
+        m = _HEAD.match(c)
+        if m and not re.match(r'^[A-D][a-zà-ỹ]', c):
+            ls = re.findall('[A-D]', m.group(1))
+            for l in ls:
+                per.setdefault(l, []).append(m.group(2) if len(ls) == 1 else c)
+        else:
+            core.append(c)
+    return '. '.join(core), {k: '; '.join(v) for k, v in per.items()}
+
+
+def _format_explain(opts, ans, order, explain):
+    """Chuẩn hoá lời giải. App XÁO LẠI phương án mỗi lượt làm, nên KHÔNG ghi chữ cái cố định:
+    trả (core, why) — why[k] = lý do sai của phương án thứ k trong bundle ('' với đáp án đúng);
+    chữ cái nhắc tới trong văn bản đổi thành token [[k]] để giao diện thay bằng chữ đang hiển thị.
+    explain: dict {'ok': …, 'B': …, 'C': …, 'D': …} (khoá = vị trí GỐC) hoặc chuỗi cũ."""
+    tok_of = {_L[o]: '[[%d]]' % i for i, o in enumerate(order)}   # chữ gốc -> token vị trí bundle
+    remap = lambda s: _LET.sub(lambda m: tok_of.get(m.group(1), m.group(1)), s)
+    if isinstance(explain, dict):
+        core, per = explain.get('ok', ''), {k: v for k, v in explain.items() if k in _L}
+    else:
+        core, per = _parse_explain(explain)
+    cap = lambda s: (s[:1].upper() + s[1:]).rstrip(' .') + '.' if s else s
+    why = [('' if o == ans else cap(remap(per.get(_L[o], '')))) for o in order]
+    return cap(remap(core)), why
+
+
 def _with_gloss(q, explain):
     hits = _gloss(q)
     if not hits:
@@ -73,10 +129,12 @@ def assemble(eid, short, title, intro_tail, parts):
             qn += 1
             assert len(opts) == 4 and ans in range(4), (eid, pi, q)
             sopts, sans = _shuffle(q, opts, ans)
+            order = [opts.index(o) for o in sopts]
+            core, why = _format_explain(opts, ans, order, explain)
             part_items.append({
                 'type': 'mcq', 'id': 'q%d' % qn, 'points': 1, 'topic': topic,
                 'q': q, 'options': sopts, 'answer': sans,
-                'explain': _with_gloss(q, explain),
+                'explain': _with_gloss(q, core), 'why': why,
             })
         out_parts.append({
             'id': 'p%d' % pi, 'title': ptitle, 'points': len(items),

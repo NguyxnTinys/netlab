@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_14';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_1';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -735,6 +735,23 @@
 
     const mcqVerdict = (it, a) => `<div class="mt-2 text-xs font-semibold ${a === it.answer ? 'text-emerald-300' : 'text-rose-300'}">${a === it.answer ? '✔ Chính xác!' : '✘ Chưa đúng — đáp án đúng được tô xanh ở trên. Đọc kỹ giải thích bên dưới.'}</div>`;
 
+    // Lời giải theo ĐÚNG thứ tự đang hiển thị (phương án bị xáo mỗi lượt): ✅ đáp án + cơ chế, rồi từng phương án sai.
+    function mcqExplain(it, order, a) {
+        if (!Array.isArray(it.why)) return it.explain;
+        const letterOf = {};
+        order.forEach((oi, k) => { letterOf[oi] = LETTERS[k]; });
+        const fix = (s) => String(s || '').replace(/\[\[(\d)\]\]/g, (_, k) => letterOf[+k] || '?');
+        const plain = (s) => String(s).replace(/\*/g, '');
+        const [core, ...gl] = String(it.explain || '').split('\n\n📖');
+        const lines = [`✅ **Đáp án đúng: ${letterOf[it.answer]}** — *${plain(it.options[it.answer])}*`, '', fix(core), '', '**Vì sao các phương án khác sai:**'];
+        order.forEach((oi) => {
+            if (oi === it.answer) return;
+            lines.push(`- ❌ **${letterOf[oi]}.** *${plain(it.options[oi])}*${a === oi ? ' ← *bạn đã chọn*' : ''}`);
+            if (it.why[oi]) lines.push(`  - ${fix(it.why[oi])}`);
+        });
+        return lines.join('\n') + (gl.length ? '\n\n📖' + gl.join('\n\n📖') : '');
+    }
+
     function renderItem(it) {
         const dis = state.submitted ? 'disabled' : '';
         const a = state.answers[it.id];
@@ -756,7 +773,7 @@
                 return `<label class="flex items-start gap-2 p-2 rounded-lg border ${cls} ${reveal ? 'cursor-default' : 'cursor-pointer'} text-sm text-slate-200">
                     <input type="radio" name="vcs-${it.id}" class="mt-1" data-action="mcq" data-item="${it.id}" data-opt="${oi}" ${a === oi ? 'checked' : ''} ${reveal ? 'disabled' : ''}>
                     <span><b class="text-cyan-300 mr-1">${LETTERS[k]}.</b>${inlineMd(it.options[oi])}</span></label>`;
-            }).join('')}</div>${liveFree ? mcqVerdict(it, a) : ''}${reveal ? modelBox('💡 Giải thích', it.explain) : ''}`;
+            }).join('')}</div>${liveFree ? mcqVerdict(it, a) : ''}${reveal ? modelBox('💡 Giải thích', mcqExplain(it, order, a)) : ''}`;
         } else if (it.type === 'input') {
             const ok = state.submitted ? checkInput(it, a) : null;
             body = `<input type="text" class="vcs-in w-full ${ok === null ? '' : ok ? '!border-emerald-500' : '!border-rose-500'}" data-field="answer" data-item="${it.id}" value="${esc(a || '')}" placeholder="${esc(it.placeholder || 'Nhập đáp án')}" ${dis}>
