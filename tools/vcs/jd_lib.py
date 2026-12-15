@@ -19,6 +19,11 @@ lộ manh mối "luôn chọn A". Deterministic nên build tái lập được.
 """
 import hashlib
 import random
+import re
+
+from jd_glossary import GLOSSARY
+
+_BOLD = re.compile(r'\*\*(.+?)\*\*')
 
 
 def _shuffle(q, opts, ans):
@@ -26,6 +31,32 @@ def _shuffle(q, opts, ans):
     seed = int(hashlib.md5(q.encode('utf-8')).hexdigest(), 16)
     random.Random(seed).shuffle(order)
     return [opts[i] for i in order], order.index(ans)
+
+
+def _gloss(q):
+    """Dò thuật ngữ trong câu hỏi (ưu tiên cụm in đậm, sau đó cả câu), trả về
+    danh sách định nghĩa khớp GLOSSARY (giữ thứ tự GLOSSARY, không trùng).
+    Khớp theo ranh giới từ ASCII để acronym (HA, IPS, IDS…) không khớp nhầm."""
+    hay = q.replace('*', '').lower()
+    hits, seen = [], set()
+    for aliases, term, desc in GLOSSARY:
+        if term in seen:
+            continue
+        for a in aliases:
+            if re.search(r'(?<![0-9a-zA-Z])' + re.escape(a.lower()) + r'(?![0-9a-zA-Z])', hay):
+                hits.append((term, desc))
+                seen.add(term)
+                break
+    return hits
+
+
+def _with_gloss(q, explain):
+    hits = _gloss(q)
+    if not hits:
+        return explain
+    block = '\n\n📖 **Thuật ngữ:**' + ''.join(
+        '\n- **%s** — %s' % (t, d) for t, d in hits)
+    return explain + block
 
 
 def assemble(eid, short, title, intro_tail, parts):
@@ -43,7 +74,8 @@ def assemble(eid, short, title, intro_tail, parts):
             sopts, sans = _shuffle(q, opts, ans)
             part_items.append({
                 'type': 'mcq', 'id': 'q%d' % qn, 'points': 1, 'topic': topic,
-                'q': q, 'options': sopts, 'answer': sans, 'explain': explain,
+                'q': q, 'options': sopts, 'answer': sans,
+                'explain': _with_gloss(q, explain),
             })
         out_parts.append({
             'id': 'p%d' % pi, 'title': ptitle, 'points': len(items),
