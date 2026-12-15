@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_7';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_8';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -576,6 +576,9 @@
                 <div><h2 class="text-base sm:text-lg font-extrabold text-slate-100">${esc(part.title)}</h2>
                 <div class="text-xs text-slate-400">🎯 ${esc(part.goal)} · Gợi ý ${part.suggestMin} phút · ${part.points} điểm
                 ${window.vcsPractice && (state.mode === 'free' || state.submitted) ? ` · <a href="#" class="text-cyan-300 underline" data-action="p-part" data-part="${part.id}">📖 Ôn lý thuyết & luyện phần này</a>` : ''}</div></div>
+                ${part.theory && (state.mode === 'free' || state.submitted) ? `<details class="rounded-xl border border-sky-700/50 bg-sky-950/20 p-3" ${state.mode === 'free' && !state.submitted ? 'open' : ''}>
+                    <summary class="cursor-pointer text-sm font-bold text-sky-300">📚 Lý thuyết phần này <span class="text-[11px] font-normal text-slate-400">(đọc nhanh trước khi luyện)</span></summary>
+                    <div class="text-sm text-slate-200 leading-relaxed mt-2 vcs-theory">${md(part.theory)}</div></details>` : ''}
                 ${state.mode === 'free' && !state.submitted ? '<div class="text-xs text-emerald-300/90 bg-emerald-950/20 border border-emerald-700/40 rounded-lg px-3 py-2">📖 Chế độ luyện tự do: chọn đáp án là <b>lộ đúng/sai và giải thích ngay</b> (mỗi câu chỉ chọn một lần). Bấm “🔁 Làm lại” để luyện lại từ đầu.</div>' : ''}
                 ${part.items.map(renderItem).join('')}
                 <div class="flex justify-between pt-2">
