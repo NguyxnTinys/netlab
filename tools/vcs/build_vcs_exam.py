@@ -840,7 +840,7 @@ def fill(obj, facts):
 def main():
     import gen03
     out_dir = os.path.join(ROOT, 'data', 'vcs')
-    bundle = {'version': '2026-12-15.12', 'exams': []}
+    bundle = {'version': '2026-12-15.13', 'exams': []}
     builders = [
         ('vcs01', build_pcap01, build_logs01, build_script01, content.exam01, 'shopx', 'access.log'),
         ('vcs02', build_pcap02, build_logs02, build_script02, content.exam02, 'hrportal', 'events.ndjson'),

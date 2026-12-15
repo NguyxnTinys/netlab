@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_12';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_13';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -168,7 +168,97 @@
         return figure('vcs-steps', `<div class="vcs-steps-row">${html}</div>`, cap,
             [legendItem('<i class="sw-num">1</i>', 'làm lần lượt theo số thứ tự, mũi tên ➜ là bước kế tiếp'), ...(body.some((r) => r.includes('||')) ? [legendItem('<i class="sw-branch"></i>', 'ô chia đôi bằng nét đứt = hai trường hợp rẽ nhánh, chỉ xảy ra một')] : [])]);
     }
-    const FIGS = { topo, seq, packet, steps };
+    // term: terminal/log giả lập. "title: …", "prompt: SW1#", "> lệnh" (bước mới), "~ dòng" (tô sáng), "!! chú thích", "= rút ra", còn lại = output
+    const termSev = (s) => {
+        const m = s.match(/%[A-Z0-9_]+-(\d)-/);
+        if (m) return +m[1] <= 2 ? ' vt-bad' : +m[1] <= 4 ? ' vt-warn' : '';
+        if (/\[(error|crit|alert|emerg)\]|Access denied|Failed password|\bDROP\b|\bBan\b|\bBLOCK|err-disabled|FAIL/i.test(s)) return ' vt-bad';
+        if (/\[warn(ing)?\]|WARN|Violation Count\s*:\s*[1-9]/i.test(s)) return ' vt-warn';
+        if (/\bsuccessful\b|\[OK\]|\bok\b$/i.test(s)) return ' vt-ok';
+        return '';
+    };
+    function term(rows) {
+        const cap = { title: '', notes: [] };
+        let prompt = '$', title = 'Terminal';
+        const steps = [];
+        let cur = null;
+        rows.forEach((r) => {
+            let m;
+            if ((m = r.match(/^title:\s*(.*)$/))) title = m[1];
+            else if ((m = r.match(/^prompt:\s*(.*)$/))) prompt = m[1];
+            else if ((m = r.match(/^=\s(.*)$/))) cap.notes.push(m[1]);
+            else if ((m = r.match(/^>\s?(.*)$/))) { cur = { prompt, cmd: m[1], out: [] }; steps.push(cur); }
+            else {
+                if (!cur) { cur = { prompt: '', cmd: null, out: [] }; steps.push(cur); }
+                if ((m = r.match(/^!!\s?(.*)$/))) cur.out.push(`<div class="vt-ann">👉 ${inlineMd(m[1])}</div>`);
+                else if ((m = r.match(/^~\s?(.*)$/))) cur.out.push(`<div class="vt-line vt-hl${termSev(m[1])}">${esc(m[1]) || ' '}</div>`);
+                else cur.out.push(`<div class="vt-line${termSev(r)}">${esc(r) || ' '}</div>`);
+            }
+        });
+        const n = steps.filter((s) => s.cmd !== null).length;
+        let k = 0;
+        const body = steps.map((s, i) => {
+            const isCmd = s.cmd !== null;
+            if (isCmd) k++;
+            const hide = i > 0 && !(i === 1 && steps[0].cmd === null) ? ' vt-hidden' : '';
+            return `<div class="vt-step${hide}" data-k="${isCmd ? k : 0}">${isCmd ? `<div class="vt-cmdline"><span class="vt-prompt">${esc(s.prompt)}</span> <span class="vt-cmd" data-full="${esc(s.cmd)}">${esc(s.cmd)}</span></div>` : ''}<div class="vt-out">${s.out.join('')}</div></div>`;
+        }).join('');
+        const first = steps.filter((s, i) => i === 0 || (i === 1 && steps[0].cmd === null)).filter((s) => s.cmd !== null).length;
+        const c = cap.notes.length ? `<figcaption>💡 <b>Rút ra:</b> ${cap.notes.map(inlineMd).join('<br>')}</figcaption>` : '';
+        return `<figure class="vcs-fig vt-wrap"><div class="vt-term" data-n="${n}" data-shown="${first}">
+            <div class="vt-bar"><i></i><i></i><i></i><span>${esc(title)}</span></div>
+            <div class="vt-body">${body}<div class="vt-cursor-line"><span class="vt-cursor">▌</span></div></div>
+            <div class="vt-ctl"><button type="button" class="vt-btn vt-next" data-action="term-next">▶ Gõ lệnh tiếp theo <b class="vt-count">(${first}/${n})</b></button>
+            <button type="button" class="vt-btn" data-action="term-all">⏩ Hiện tất cả</button>
+            <button type="button" class="vt-btn" data-action="term-reset">↺ Chạy lại</button></div></div>${c}</figure>`;
+    }
+    const FIGS = { topo, seq, packet, steps, term, svg: (rows) => `<figure class="vcs-fig vcs-svg">${rows.join('\n')}</figure>` };
+
+    // Điều khiển terminal giả lập
+    function termUpdate(el) {
+        const n = +el.dataset.n, s = +el.dataset.shown;
+        el.querySelector('.vt-count').textContent = `(${s}/${n})`;
+        const nx = el.querySelector('.vt-next');
+        nx.disabled = s >= n;
+        nx.classList.toggle('opacity-40', s >= n);
+        const b = el.querySelector('.vt-body');
+        b.scrollTop = b.scrollHeight;
+    }
+    function termNext(el) {
+        if (el._typing) return;
+        const next = el.querySelector('.vt-step.vt-hidden');
+        if (!next) return;
+        next.classList.remove('vt-hidden');
+        const cmd = next.querySelector('.vt-cmd'), out = next.querySelector('.vt-out');
+        if (+next.dataset.k) el.dataset.shown = next.dataset.k;
+        if (!cmd) { termUpdate(el); return; }
+        const full = cmd.dataset.full;
+        out.classList.add('vt-hidden');
+        cmd.textContent = '';
+        let i = 0;
+        el._typing = setInterval(() => {
+            i = Math.min(full.length, i + 2);
+            cmd.textContent = full.slice(0, i);
+            if (i >= full.length) {
+                clearInterval(el._typing); el._typing = null;
+                setTimeout(() => { out.classList.remove('vt-hidden'); termUpdate(el); }, 220);
+            }
+        }, 18);
+        termUpdate(el);
+    }
+    function termAll(el, show) {
+        if (el._typing) { clearInterval(el._typing); el._typing = null; }
+        const st = [...el.querySelectorAll('.vt-step')];
+        st.forEach((s, i) => {
+            const c = s.querySelector('.vt-cmd');
+            if (c) c.textContent = c.dataset.full;
+            s.querySelector('.vt-out').classList.remove('vt-hidden');
+            const keep = i === 0 || (i === 1 && !st[0].querySelector('.vt-cmd'));
+            s.classList.toggle('vt-hidden', !show && !keep);
+        });
+        el.dataset.shown = show ? el.dataset.n : String(st.filter((s, i) => (i === 0 || (i === 1 && !st[0].querySelector('.vt-cmd'))) && s.querySelector('.vt-cmd')).length);
+        termUpdate(el);
+    }
 
     function md(src) {
         const lines = String(src || '').split('\n');
@@ -183,6 +273,12 @@
                 const lang = line.slice(3).trim();
                 for (i++; i < lines.length && !/^```/.test(lines[i]); i++) buf.push(lines[i]);
                 html += FIGS[lang] ? FIGS[lang](buf) : `<pre class="vcs-pre"><code>${esc(buf.join('\n'))}</code></pre>`;
+            } else if (/^::[a-z]+/.test(line)) {
+                flush();
+                const head = line.match(/^::([a-z]+)\s*(.*)$/);
+                const buf = [];
+                for (i++; i < lines.length && !/^::\s*$/.test(lines[i]); i++) buf.push(lines[i]);
+                html += `<div class="vcs-callout vcs-co-${head[1]}">${head[2] ? `<div class="vcs-co-h">${inlineMd(head[2])}</div>` : ''}${md(buf.join('\n'))}</div>`;
             } else if (/^>\s?/.test(line)) {
                 flush();
                 const buf = [];
@@ -793,6 +889,9 @@
                 if (!v.classList.contains('hidden') && !v.dataset.ready) { v.dataset.ready = '1'; refreshViewer(box); }
                 return;
             }
+            case 'term-next': termNext(t.closest('.vt-term')); break;
+            case 'term-all': termAll(t.closest('.vt-term'), true); break;
+            case 'term-reset': termAll(t.closest('.vt-term'), false); break;
             case 'template': {
                 const ta = root.querySelector(`textarea[data-item="${id}"][data-field="answer"]`);
                 const it = allItems(exam).find((x) => x.id === id);

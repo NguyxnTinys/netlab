@@ -14,6 +14,211 @@ jd_lib.assemble() gắn chuỗi này vào exam['theory']; vcs_exam.js hiển th�
 "📚 Lý thuyết tổng hợp cả đề" khi Luyện tự do / xem lại — ẨN khi Thi thử.
 """
 
+# ---------- Terminal/log giả lập (khối ```term, bấm ▶ để gõ từng lệnh) ----------
+# Cú pháp: title:, prompt:, "> lệnh", "~ dòng tô sáng", "!! chú thích 👉", "= rút ra". IP dùng dải tài liệu (RFC 5737).
+TERM04 = '''
+### 🖥️ Mô phỏng thao tác thực tế (bấm ▶ để gõ từng lệnh)
+Tình huống: 02:14 sáng, cảnh báo "WAF block tăng đột biến" trên web01 (nginx + ModSecurity v3 + OWASP CRS). Bạn SSH vào để điều tra.
+
+```term
+title: admin@web01: ~ — ssh (điều tra WAF)
+prompt: admin@web01:~$
+> sudo tail -n 4 /var/log/nginx/access.log
+198.51.100.23 - - [15/Dec/2026:02:13:58 +0700] "GET /products?id=12 HTTP/1.1" 200 5123 "-" "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"
+~ 203.0.113.9 - - [15/Dec/2026:02:14:01 +0700] "GET /products?id=12%27%20UNION%20SELECT%20username,password%20FROM%20users--%20 HTTP/1.1" 403 548 "-" "sqlmap/1.8.4#stable (https://sqlmap.org)"
+~ 203.0.113.9 - - [15/Dec/2026:02:14:01 +0700] "GET /products?id=12%20AND%201=1 HTTP/1.1" 403 548 "-" "sqlmap/1.8.4#stable (https://sqlmap.org)"
+198.51.100.40 - - [15/Dec/2026:02:14:03 +0700] "GET /cart HTTP/1.1" 200 2210 "-" "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5)"
+!! Đọc theo cột: **IP nguồn** · thời gian · **request** (`%27` = dấu `'`, `%20` = dấu cách) · **mã trạng thái** (403 = WAF chặn) · kích thước · **User-Agent**. Dấu hiệu tấn công: `UNION SELECT` + UA `sqlmap` (tool tự động).
+> sudo grep 203.0.113.9 /var/log/nginx/error.log | tail -n 2
+~ 2026/12/15 02:14:01 [error] 812#812: *4411 [client 203.0.113.9] ModSecurity: Access denied with code 403 (phase 2). Matched "Operator `DetectSQLi' with parameter `' against variable `ARGS:id' (Value: `12' UNION SELECT username,password FROM users-- ') [file "/etc/nginx/modsec/crs/rules/REQUEST-942-APPLICATION-ATTACK-SQLI.conf"] [id "942100"] [msg "SQL Injection Attack Detected via libinjection"] [severity "CRITICAL"] [tag "attack-sqli"] [tag "paranoia-level/1"]
+2026/12/15 02:14:01 [error] 812#812: *4411 [client 203.0.113.9] ModSecurity: Access denied with code 403 (phase 2). [file "/etc/nginx/modsec/crs/rules/REQUEST-949-BLOCKING-EVALUATION.conf"] [id "949110"] [msg "Inbound Anomaly Score Exceeded (Total Score: 10)"] [severity "CRITICAL"]
+!! 3 trường phải đọc được trong log ModSecurity: **`id`** (942100 = nhóm 942xxx là SQLi), **`msg`** (mô tả), **`ARGS:id`** (tham số bị tiêm). Dòng 949110 cho biết request bị chặn vì **tổng điểm bất thường ≥ ngưỡng** (mặc định 5) — CRS chấm điểm rồi mới chặn (anomaly scoring).
+> sudo grep -c 203.0.113.9 /var/log/nginx/access.log
+1874
+!! 1 874 request từ một IP trong vài phút → quét tự động. WAF đã chặn từng request, nhưng nên **chặn hẳn IP ở tầng mạng** cho nhẹ máy chủ.
+> sudo nft add element inet filter blocklist { 203.0.113.9 timeout 24h }
+> sudo nft list set inet filter blocklist
+table inet filter {
+	set blocklist {
+		type ipv4_addr
+		flags timeout
+~		elements = { 203.0.113.9 timeout 1d expires 23h59m56s }
+	}
+}
+!! Set có `timeout` → tự gỡ sau 24h, tránh chặn vĩnh viễn nhầm IP động. Tiếp theo: kiểm tra mã nguồn `/products` có dùng **prepared statement** không (WAF chỉ là lớp chắn tạm — virtual patching).
+= Quy trình đọc log WAF: access.log (ai, gì, mã 403?) → error.log/audit log (luật nào, tham số nào) → quyết định: chặn IP / sửa code / thêm ngoại lệ nếu là false positive.
+```
+
+Tình huống 2: bộ phận kiểm thử báo "trang thiếu header bảo mật, lộ phiên bản nginx". Bạn sửa cấu hình và kiểm tra lại.
+
+```term
+title: admin@web01: ~ — cứng hoá header nginx
+prompt: admin@web01:~$
+> curl -sI https://shop.example.com | head -n 4
+HTTP/2 200
+~server: nginx/1.24.0
+content-type: text/html; charset=UTF-8
+!! Trước khi sửa: lộ **phiên bản** nginx (giúp kẻ tấn công tra CVE) và **không có** header bảo mật nào.
+> sudo nano /etc/nginx/snippets/security.conf
+server_tokens off;
+add_header X-Frame-Options "SAMEORIGIN" always;
+add_header X-Content-Type-Options "nosniff" always;
+add_header Content-Security-Policy "default-src 'self'; frame-ancestors 'self'" always;
+add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+!! `always` = gửi header cả với trang lỗi 4xx/5xx. Nhớ `include snippets/security.conf;` trong khối `server {}`.
+> sudo nginx -t
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+!! **Luôn `nginx -t` trước khi reload** — cấu hình sai mà reload/restart có thể làm sập web.
+> sudo systemctl reload nginx
+> curl -sI https://shop.example.com | grep -iE "server|x-frame|nosniff|content-security|strict-transport"
+~server: nginx
+x-frame-options: SAMEORIGIN
+x-content-type-options: nosniff
+content-security-policy: default-src 'self'; frame-ancestors 'self'
+strict-transport-security: max-age=31536000; includeSubDomains
+!! `server: nginx` không còn số phiên bản = `server_tokens off` đã có hiệu lực. Muốn chấm điểm tổng thể: dùng Mozilla Observatory / securityheaders.com.
+= Mẫu thao tác chuẩn khi đổi cấu hình: kiểm tra hiện trạng → sửa → test cú pháp → reload (không restart) → kiểm tra lại từ phía client.
+```
+
+'''
+
+TERM06 = '''
+### 🖥️ Mô phỏng thao tác thực tế trên switch Cisco & Linux (bấm ▶ để gõ từng lệnh)
+Tình huống: người dùng VLAN 10 báo "mạng chậm, thỉnh thoảng thấy lưu lượng lạ". Bạn console vào switch truy cập SW-ACC1 (Catalyst, IOS).
+
+```term
+title: SW-ACC1 — console (phát hiện MAC flooding)
+prompt: SW-ACC1#
+> show mac address-table count
+
+Mac Entries for Vlan 10:
+---------------------------
+Dynamic Address Count  : 8189
+Static  Address Count  : 0
+~Total Mac Addresses    : 8189
+
+~Total Mac Address Space Available: 0
+!! Bảng CAM **đầy (Space Available: 0)** → switch không học thêm MAC được và phải **flood** khung ra mọi cổng như hub → kẻ tấn công nghe lén được. Đây là dấu hiệu MAC flooding (tool kiểu `macof`).
+> show mac address-table interface GigabitEthernet0/5 | count dynamic
+~Number of lines which match regexp = 8176
+!! Gần như toàn bộ MAC đến từ **một cổng Gi0/5** — một máy tính bình thường chỉ có 1 MAC (thêm 1 nếu có IP phone). Thủ phạm nằm sau Gi0/5.
+= Dấu hiệu MAC flooding: bảng CAM đầy + hàng nghìn MAC trên một cổng access.
+```
+
+```term
+title: SW-ACC1 — console (bật Port Security)
+prompt: SW-ACC1#
+> configure terminal
+Enter configuration commands, one per line.  End with CNTL/Z.
+prompt: SW-ACC1(config)#
+> interface GigabitEthernet0/5
+prompt: SW-ACC1(config-if)#
+> switchport mode access
+> switchport port-security
+> switchport port-security maximum 2
+> switchport port-security violation restrict
+> switchport port-security mac-address sticky
+!! `maximum 2` = PC + IP phone. `restrict` = **bỏ khung lạ + ghi log + tăng bộ đếm**, cổng vẫn sống (`shutdown` mặc định sẽ err-disable cả cổng; `protect` bỏ khung nhưng **không** log). `sticky` = tự học MAC hợp lệ rồi ghi vào running-config.
+prompt: SW-ACC1#
+> end
+> show port-security interface GigabitEthernet0/5
+~Port Security              : Enabled
+~Port Status                : Secure-up
+~Violation Mode             : Restrict
+Aging Time                 : 0 mins
+Aging Type                 : Absolute
+SecureStatic Address Aging : Disabled
+Maximum MAC Addresses      : 2
+Total MAC Addresses        : 2
+Configured MAC Addresses   : 0
+Sticky MAC Addresses       : 2
+Last Source Address:Vlan   : 02a1.7c3e.91f0:10
+~Security Violation Count   : 1342
+!! **Violation Count tăng liên tục** = kẻ tấn công vẫn đang phát MAC giả nhưng đã bị chặn. `Last Source Address` cho biết MAC giả gần nhất.
+> copy running-config startup-config
+Destination filename [startup-config]?
+Building configuration...
+[OK]
+!! Quên bước này thì **khởi động lại switch là mất cấu hình** (kể cả MAC sticky).
+= Thứ tự: access mode → bật port-security → giới hạn số MAC → chọn chế độ vi phạm → kiểm tra bằng `show port-security` → lưu cấu hình.
+```
+
+```term
+title: SW-ACC1 — console (đọc log vi phạm & cổng err-disabled)
+prompt: SW-ACC1#
+> show logging | include PSECURE|ERR_DISABLE|UPDOWN
+~*Dec 15 02:31:07.114: %PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address 3c52.82aa.0f11 on port GigabitEthernet0/9.
+~*Dec 15 02:31:07.118: %PM-4-ERR_DISABLE: psecure-violation error detected on Gi0/9, putting Gi0/9 in err-disable state
+*Dec 15 02:31:08.121: %LINEPROTO-5-UPDOWN: Line protocol on Interface GigabitEthernet0/9, changed state to down
+*Dec 15 02:31:09.118: %LINK-3-UPDOWN: Interface GigabitEthernet0/9, changed state to down
+!! Đọc thông điệp Cisco: `%FACILITY-SEVERITY-MNEMONIC`. Mức **0–7, số càng nhỏ càng nghiêm trọng** (2 = critical, 4 = warning, 5 = notification). Gi0/9 dùng chế độ mặc định `shutdown` nên bị **err-disable** khi có người cắm máy lạ.
+> show interfaces status err-disabled
+
+Port      Name               Status       Reason               Err-disabled Vlans
+~Gi0/9     PHONG-KE-TOAN      err-disabled psecure-violation
+> configure terminal
+prompt: SW-ACC1(config)#
+> errdisable recovery cause psecure-violation
+> errdisable recovery interval 300
+!! Tự mở lại cổng sau 300 giây. Cách thủ công (sau khi đã gỡ thiết bị lạ): `interface Gi0/9` → `shutdown` → `no shutdown`.
+= Cổng "tự nhiên chết" sau khi ai đó cắm máy/switch lạ → nghĩ ngay tới err-disabled; xem `Reason` để biết tính năng nào đã tắt cổng (psecure-violation, bpduguard, arp-inspection…).
+```
+
+```term
+title: SW-ACC1 — console (ARP spoofing bị DAI chặn)
+prompt: SW-ACC1#
+> show logging | include DAI
+~*Dec 15 03:02:44.551: %SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Res) on Gi0/7, vlan 10.([5c26.0a11.22bb/10.10.10.1/0011.2233.4455/10.10.10.25/03:02:44 UTC Tue Dec 15 2026])
+!! Trong ngoặc: **MAC gửi / IP tự nhận / MAC đích / IP đích**. Máy ở Gi0/7 (MAC 5c26.0a11.22bb) **tự nhận là 10.10.10.1 — gateway** → ARP spoofing để làm man-in-the-middle. DAI so với bảng DHCP snooping, thấy không khớp nên drop.
+> show ip dhcp snooping binding
+MacAddress          IpAddress        Lease(sec)  Type           VLAN  Interface
+------------------  ---------------  ----------  -------------  ----  --------------------
+~5C:26:0A:11:22:BB   10.10.10.57      84211       dhcp-snooping   10    GigabitEthernet0/7
+00:11:22:33:44:55   10.10.10.25      86012       dhcp-snooping   10    GigabitEthernet0/3
+Total number of bindings: 2
+!! Bảng binding nói MAC 5c26.… thực ra được cấp **10.10.10.57** → bằng chứng giả mạo. Vì vậy **DAI phụ thuộc DHCP snooping**: không có bảng binding thì DAI không có gì để đối chiếu.
+> show ip arp inspection statistics vlan 10
+
+ Vlan      Forwarded        Dropped     DHCP Drops      ACL Drops
+ ----      ---------        -------     ----------      ---------
+~   10          15230            412            412              0
+= DAI log mức 4 (warning) không tự tắt cổng; nếu ARP tràn có thể giới hạn `ip arp inspection limit rate 15` trên cổng access.
+```
+
+Ở tầng máy chủ Linux, cùng tư duy "phát hiện trong log → chặn tự động":
+
+```term
+title: root@srv01: ~ — SSH brute-force & fail2ban
+prompt: root@srv01:~#
+> tail -n 4 /var/log/auth.log
+~Dec 15 03:15:02 srv01 sshd[23110]: Failed password for invalid user admin from 192.0.2.77 port 51544 ssh2
+~Dec 15 03:15:04 srv01 sshd[23112]: Failed password for invalid user oracle from 192.0.2.77 port 51602 ssh2
+~Dec 15 03:15:06 srv01 sshd[23114]: Failed password for root from 192.0.2.77 port 51660 ssh2
+Dec 15 03:15:06 srv01 sshd[23114]: Connection closed by authenticating user root 192.0.2.77 port 51660 [preauth]
+!! Đoán mật khẩu với nhiều username phổ biến (admin, oracle, root), cách nhau ~2 giây → brute-force tự động.
+> grep "Failed password" /var/log/auth.log | awk '{print $(NF-3)}' | sort | uniq -c | sort -rn | head -n 3
+   2391 192.0.2.77
+     41 198.51.100.200
+      2 10.0.0.15
+!! Đếm số lần đăng nhập sai theo IP. `$(NF-3)` = trường thứ 4 tính từ cuối dòng (chính là IP).
+> fail2ban-client status sshd
+Status for the jail: sshd
+|- Filter
+|  |- Currently failed:	3
+|  |- Total failed:	2434
+|  `- File list:	/var/log/auth.log
+`- Actions
+   |- Currently banned:	2
+   |- Total banned:	17
+~   `- Banned IP list:	192.0.2.77 198.51.100.200
+!! fail2ban đọc log → IP sai quá `maxretry` lần trong `findtime` thì bị cấm `bantime` giây (thêm luật firewall). Gỡ nhầm: `fail2ban-client set sshd unbanip <IP>`.
+= Chặn tận gốc: tắt đăng nhập bằng mật khẩu (`PasswordAuthentication no`), chỉ dùng SSH key, `PermitRootLogin no`; fail2ban chỉ là lớp bổ sung.
+```
+
+'''
+
 THEORY = {
     # ===================== Đề 04 – WAF & An toàn Web =====================
     'vcs04': (
@@ -135,7 +340,7 @@ THEORY = {
         '- **ModSecurity SecRuleEngine** có 3 trạng thái: `On` (chặn), `DetectionOnly` (chỉ log — để tinh chỉnh), `Off`. Gặp dương tính giả → **rule exclusion có mục tiêu** (`SecRuleRemoveById`/`ctl:ruleRemoveTargetById`) chứ không tắt cả luật hay hạ Paranoia Level toàn hệ.\n'
         '- **WAF không thay thế secure coding**: dù có WAF, vẫn phải tham số hoá truy vấn và escape đầu ra — WAF chỉ mua thời gian (virtual patching).\n'
         '::\n'
-        '\n'
+        '\n' + TERM04 +
         '### 🖥️ Xem giao diện & thử thao tác\n'
         '- [OWASP CRS Sandbox](https://sandbox.coreruleset.org) — gửi payload thật, xem luật WAF khớp (đừng gửi dữ liệu nhạy cảm).\n'
         '- [OWASP Juice Shop (demo)](https://demo.owasp-juice.shop) — ứng dụng cố tình có lỗ hổng để thử khai thác an toàn.\n'
@@ -280,7 +485,7 @@ THEORY = {
         '- **Bảo vệ STP** gồm nhiều lớp: `bpduguard` (cổng access), `guard root` (giữ root), `loopguard`, `bpdufilter` — chọn theo vai trò cổng.\n'
         '- **Chống giả mạo ở biên mạng**: `BCP38`/uRPF lọc địa chỉ nguồn giả (chống spoofing/DDoS khuếch đại) — bổ sung cho các biện pháp L2 ở trên.\n'
         '::\n'
-        '\n'
+        '\n' + TERM06 +
         '### 🖥️ Xem giao diện & thao tác\n'
         '- [VMware Hands-on Labs](https://labs.hol.vmware.com/HOL/catalog) — thao tác vCenter/ESXi thật, miễn phí (cần tài khoản free).\n'
         '- [Play with Docker](https://labs.play-with-docker.com) — chạy Docker ngay trên trình duyệt.\n'
