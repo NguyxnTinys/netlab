@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_9';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_10';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -45,6 +45,7 @@
         return esc(body)
             .replace(/\*\*([^*]+)\*\*/g, '<strong class="text-slate-100">$1</strong>')
             .replace(/(^|[\s(])\*([^*\s][^*]*?)\*(?=[\s.,;:)!?]|$)/g, '$1<em>$2</em>')
+            .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="text-cyan-300 underline hover:text-cyan-200">$1 ↗</a>')
             .replace(/\u0000(\d+)\u0000/g, (_, n) => `<code class="vcs-code">${esc(codes[n])}</code>`);
     }
 
