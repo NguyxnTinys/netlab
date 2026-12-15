@@ -255,4 +255,22 @@ GLOSSARY = [
      'kỹ thuật chống SYN flood: máy chủ không giữ trạng thái kết nối nửa mở mà mã hoá vào số seq; bật bằng sysctl net.ipv4.tcp_syncookies=1.'),
     (('prepared statement', 'tham số hoá', 'parameterized'), 'Prepared statement (tham số hoá)',
      'tách câu lệnh SQL khỏi dữ liệu người dùng → dữ liệu không bao giờ bị diễn dịch thành mã → chặn tận gốc SQL Injection.'),
+
+    # ---- Tấn công ↔ Phòng thủ web (Đề 04) ----
+    (('server_tokens',), 'server_tokens',
+     'chỉ thị nginx; đặt `server_tokens off` để ẩn số phiên bản trong header Server và trang lỗi → bớt thông tin cho kẻ tấn công.'),
+    (('X-Frame-Options', 'clickjacking', 'frame-ancestors'), 'X-Frame-Options / frame-ancestors',
+     'header chặn trang bị nhúng trong iframe của site khác → chống clickjacking; bản CSP hiện đại dùng `frame-ancestors`.'),
+    (('SameSite',), 'SameSite (cookie)',
+     'thuộc tính cookie giới hạn việc gửi cookie kèm request từ site khác (Strict/Lax) → giảm mạnh CSRF.'),
+    (('Secure',), 'Secure (cookie)',
+     'thuộc tính cookie chỉ cho gửi qua HTTPS → tránh lộ cookie trên kênh không mã hoá.'),
+    (('HSTS', 'Strict-Transport-Security'), 'HSTS',
+     'header ép trình duyệt luôn dùng HTTPS cho tên miền → chống hạ cấp (SSL stripping) và truy cập nhầm qua HTTP.'),
+    (('X-Content-Type-Options', 'nosniff'), 'X-Content-Type-Options: nosniff',
+     'buộc trình duyệt tôn trọng Content-Type khai báo, không "đoán" kiểu nội dung → giảm một số vector XSS/tải nhầm kiểu tệp.'),
+    (('rule exclusion', 'SecRuleRemoveById', 'ruleRemoveTargetById'), 'Rule exclusion (ModSecurity)',
+     'loại trừ có mục tiêu một luật WAF cho đúng đường dẫn/tham số đang bị dương tính giả, thay vì tắt cả luật hay hạ Paranoia Level toàn hệ.'),
+    (('SecRuleEngine',), 'SecRuleEngine',
+     'công tắc ModSecurity: `On` (chặn), `DetectionOnly` (chỉ ghi log để tinh chỉnh), `Off` (tắt).'),
 ]
