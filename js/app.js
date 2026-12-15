@@ -129,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'tab-battle': document.getElementById('section-battle'),
         'tab-ctf': document.getElementById('section-ctf'),
         'tab-vcs': document.getElementById('section-vcs'),
+        'tab-crypto': document.getElementById('section-crypto'),
         'tab-bank': document.getElementById('section-bank'),
         'tab-flashcard': document.getElementById('section-flashcard')
     };
@@ -146,6 +147,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (targetId === 'tab-dashboard' && window.Dashboard) {
                 window.Dashboard.render();
                 window.Dashboard.startAuto();
+            }
+            if (targetId === 'tab-crypto' && window.CryptoTheory) {
+                window.CryptoTheory.render();
             }
 
             Object.keys(sections).forEach(key => {
