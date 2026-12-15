@@ -219,6 +219,225 @@ Status for the jail: sshd
 
 '''
 
+QUICK05 = '''::note 🔑 Giải nghĩa nhanh (đọc 30 giây, không hàn lâm)
+- **DDoS** = nhiều máy (botnet) cùng "dội" vào một đích cho tới khi nó nghẹt. Hình dung: 10 000 người cùng gọi một tổng đài.
+- **bps / pps / rps** = bit/giây (ngập **ống**), gói/giây (ngập **thiết bị**), request/giây (ngập **ứng dụng**) — ba thước đo tương ứng ba nhóm tấn công.
+- **SYN flood** = gõ cửa rồi bỏ chạy hàng loạt (gửi SYN, không bao giờ ACK) → máy chủ hết chỗ "chờ khách".
+- **Amplification** = gửi lá thư nhỏ mạo danh nạn nhân tới máy chủ "nhiều chuyện" (DNS/NTP/memcached) → nó gửi trả nạn nhân lá thư to gấp hàng trăm lần.
+- **Scrubbing** = "trạm rửa" lưu lượng ở nhà cung cấp; **RTBH** = nhờ nhà mạng vứt bỏ mọi thứ tới một IP; **anycast** = một IP đặt ở nhiều nơi để chia tải.
+::
+
+'''
+
+TABLE05 = '''### 5) 🛡️ Tấn công → Phòng thủ: tính năng & lệnh
+| Tấn công | Dấu hiệu nhận ra | Phòng thủ (tính năng / lệnh) | Đặt ở đâu |
+|---|---|---|---|
+| SYN flood | `ss -s` synrecv rất cao, dmesg "Possible SYN flooding" | `sysctl net.ipv4.tcp_syncookies=1`, tăng `tcp_max_syn_backlog`, giảm `tcp_synack_retries` | Kernel máy chủ / LB |
+| HTTP flood | top IP/URI/UA lệch hẳn trong access.log, rps tăng vọt | nginx `limit_req` (+ `limit_req_status 429`), JS challenge, rule theo UA/URI | Reverse proxy / CDN / WAF |
+| Slowloris | nhiều kết nối mở lâu, gần như không có byte | `client_header_timeout`, `client_body_timeout`, `limit_conn` | nginx / proxy phía trước |
+| Amplification (DNS/NTP/memcached) | UDP nguồn cổng 53/123/11211, gói lớn, từ nhiều máy chủ hợp pháp | Upstream scrubbing, ACL/Flowspec ở nhà mạng; phía cung cấp: BCP38/uRPF, tắt `monlist`, đóng open resolver | Nhà mạng / biên mạng |
+| Volumetric vượt dung lượng đường truyền | interface bão hoà, mất gói cả lưu lượng sạch | RTBH (/32 + community 65535:666), BGP Flowspec, chuyển hướng scrubbing | Upstream (KHÔNG phải máy chủ) |
+
+::note Mở rộng — các tính năng "họ hàng" dễ nhầm
+- nginx: `limit_req` (tốc độ request) · `limit_conn` (số kết nối đồng thời) · `limit_rate` (băng thông mỗi phản hồi) · `client_max_body_size` (kích thước upload).
+- BGP: **RTBH** (vứt hết — hy sinh IP nạn nhân) · **Flowspec** (lọc theo mẫu cổng/giao thức/độ dài — mịn hơn) · **scrubbing** (lọc sạch rồi trả về).
+- Chống giả IP: **BCP38** (lọc ingress ở nhà mạng) · **uRPF** strict/loose (router kiểm tra đường quay về nguồn).
+- Lớp L7 khác: **cache** (giảm tải gốc) · **GeoIP / IP reputation** · **bot management** · phân biệt **flash crowd** (đông người thật).
+::
+
+'''
+
+TERM05 = '''### 🖥️ Mô phỏng thao tác thực tế (bấm ▶ để gõ từng lệnh)
+Tình huống 1: 20:05, dashboard báo "web01 chậm, kết nối mới bị timeout". Băng thông vào chỉ ~600 Mbps (đường 10 Gbps).
+
+```term
+title: admin@web01: ~ — điều tra SYN flood
+prompt: admin@web01:~$
+> ss -s
+Total: 63412
+~TCP:   62097 (estab 211, closed 18, orphaned 0, timewait 37)
+~       synrecv 61830
+!! **synrecv** (kết nối nửa mở, đã nhận SYN, chờ ACK) chiếm gần hết. Bình thường chỉ vài chục. Bằng chứng đầu tiên của SYN flood.
+> sudo tcpdump -nn -c 5 -i eth0 'tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn and dst port 443'
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+~20:05:11.102341 IP 41.77.190.3.30412 > 203.0.113.50.443: Flags [S], seq 2117399021, win 512, length 0
+~20:05:11.102355 IP 188.12.5.201.51877 > 203.0.113.50.443: Flags [S], seq 913400117, win 1024, length 0
+~20:05:11.102360 IP 92.140.66.19.4410 > 203.0.113.50.443: Flags [S], seq 3388190054, win 64, length 0
+20:05:11.102371 IP 175.3.88.240.62001 > 203.0.113.50.443: Flags [S], seq 77801233, win 512, length 0
+20:05:11.102379 IP 23.150.9.111.10930 > 203.0.113.50.443: Flags [S], seq 1500022871, win 2048, length 0
+5 packets captured
+!! Mỗi gói một IP nguồn khác nhau, `win` (window) lạ (64, 512, 1024) — trình duyệt thật thường dùng 64240/65535. → **IP nguồn giả mạo** (công cụ kiểu hping3 `--rand-source`): chặn theo IP là vô ích.
+> sudo dmesg -T | tail -n 2
+~[Tue Dec 15 20:04:58 2026] TCP: request_sock_TCP: Possible SYN flooding on port 443. Sending cookies.  Check SNMP counters.
+!! Kernel đã tự bật **SYN cookies** (vì `tcp_syncookies=1` mặc định trên phần lớn distro). Kiểm tra lại cho chắc và tinh chỉnh.
+> sysctl net.ipv4.tcp_syncookies net.ipv4.tcp_max_syn_backlog net.ipv4.tcp_synack_retries
+net.ipv4.tcp_syncookies = 1
+net.ipv4.tcp_max_syn_backlog = 512
+net.ipv4.tcp_synack_retries = 5
+> sudo sysctl -w net.ipv4.tcp_max_syn_backlog=8192 net.ipv4.tcp_synack_retries=2
+net.ipv4.tcp_max_syn_backlog = 8192
+net.ipv4.tcp_synack_retries = 2
+!! Hàng đợi lớn hơn + gửi lại SYN-ACK ít lần hơn → slot nửa mở được giải phóng nhanh. Ghi vào `/etc/sysctl.d/90-ddos.conf` để giữ sau reboot.
+= SYN flood giả IP: nhận ra bằng `ss -s` + `tcpdump` (nguồn ngẫu nhiên, không ACK) + dmesg → để kernel/LB lo (cookies), chỉ gọi nhà mạng khi băng thông tiến gần dung lượng đường truyền.
+```
+
+Tình huống 2: 21:30, CPU DB 100%, băng thông bình thường. Nghi HTTP flood tầng ứng dụng.
+
+```term
+title: admin@web01: ~ — HTTP flood & limit_req
+prompt: admin@web01:~$
+> awk '{print $1}' /var/log/nginx/access.log | sort | uniq -c | sort -rn | head -n 3
+~  12488 45.9.20.11
+    420 203.0.113.7
+    388 198.51.100.40
+!! Một IP gửi gấp ~30 lần IP thứ hai. Xem nó gửi gì:
+> grep 45.9.20.11 /var/log/nginx/access.log | tail -n 2
+~45.9.20.11 - - [15/Dec/2026:21:30:02 +0700] "GET /search?q=x8f2kq91 HTTP/1.1" 200 18233 "-" "python-requests/2.31.0"
+~45.9.20.11 - - [15/Dec/2026:21:30:02 +0700] "GET /search?q=p0zl3m7a HTTP/1.1" 200 18110 "-" "python-requests/2.31.0"
+!! `q=` **ngẫu nhiên** → cache không bao giờ trúng, mọi request rơi xuống DB (cache-busting). UA là script Python, không phải trình duyệt.
+> sudo nano /etc/nginx/conf.d/ratelimit.conf
+limit_req_zone $binary_remote_addr zone=search:10m rate=2r/s;
+limit_req_status 429;
+# trong server { location /search { limit_req zone=search burst=10 nodelay; ... } }
+!! Hạn mức riêng cho **endpoint đắt** (/search) — chặt hơn phần còn lại của site. Khoá theo `$binary_remote_addr` (16 byte/IP, tiết kiệm bộ nhớ).
+> sudo nginx -t && sudo systemctl reload nginx
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+> sudo tail -n 2 /var/log/nginx/error.log
+~2026/12/15 21:31:40 [error] 1022#1022: *88120 limiting requests, excess: 10.540 by zone "search", client: 45.9.20.11, server: shop.example.com, request: "GET /search?q=a9d0c1ee HTTP/1.1", host: "shop.example.com"
+!! Dòng `limiting requests ... by zone "search"` = luật đang hoạt động; client nhận **429**. `excess` = số request vượt hạn mức hiện tại.
+> sudo nft add element inet filter blocklist { 45.9.20.11 timeout 6h }
+= HTTP flood: thống kê top IP/URI/UA → tìm endpoint bị nhắm → rate limit đúng chỗ → chặn nguồn rõ ràng; botnet lớn nhiều IP thì đưa lên CDN/WAF có challenge.
+```
+
+Tình huống 3: 23:00, cảnh báo "uplink 10G bão hoà 100%". Máy chủ gần như không truy cập được.
+
+```term
+title: admin@edge-gw: ~ — amplification & RTBH
+prompt: admin@edge-gw:~$
+> sudo tcpdump -nn -c 4 -i eth0 'udp and src port 123'
+~23:00:04.551200 IP 192.0.2.10.123 > 203.0.113.50.40112: NTPv2, Reserved, length 468
+~23:00:04.551210 IP 198.51.100.66.123 > 203.0.113.50.40112: NTPv2, Reserved, length 468
+23:00:04.551226 IP 203.0.113.201.123 > 203.0.113.50.40112: NTPv2, Reserved, length 468
+23:00:04.551230 IP 192.0.2.99.123 > 203.0.113.50.40112: NTPv2, Reserved, length 468
+!! Nguồn cổng **123 (NTP)**, NTPv2 "Reserved" kích thước 468 byte = phản hồi `monlist` → **NTP amplification**. Các máy chủ NTP thật bị lợi dụng để phản xạ.
+!! Đường truyền **đã đầy trước khi gói tới đây** → nftables trên máy này vô dụng. Phải xử lý ở upstream.
+prompt: EDGE-RTR#
+> show ip bgp neighbors 198.51.100.1 advertised-routes | include 203.0.113.50
+~*> 203.0.113.50/32  0.0.0.0          0         32768 i
+!! Đã quảng bá /32 của IP bị tấn công với **community 65535:666** (BLACKHOLE, RFC 7999) theo thoả thuận RTBH → nhà mạng drop trước khi vào đường truyền của bạn. Đổi lại: IP này tạm **mất kết nối hoàn toàn**.
+= Lọc ở nơi còn dư dung lượng: thể tích vượt đường truyền → scrubbing/Flowspec (mịn) hoặc RTBH (thô, hy sinh một IP); báo cáo TTM cho khách hàng.
+```
+
+'''
+
+QUICK06 = '''::note 🔑 Giải nghĩa nhanh (đọc 30 giây, không hàn lâm)
+- **Bảng CAM** = "sổ danh bạ" của switch: MAC nào ở cổng nào. Đầy sổ → switch gửi khung ra mọi cổng (như hub) → bị nghe lén.
+- **Port Security** = "mỗi cổng chỉ cho tối đa N thiết bị". **err-disabled** = cổng bị switch tự tắt vì vi phạm.
+- **DHCP Snooping** = chỉ cổng "tin cậy" (trust) mới được cấp IP; nó ghi lại sổ **binding** (MAC ↔ IP ↔ cổng). **DAI** dùng sổ đó để bắt ARP nói dối.
+- **BPDU** = bản tin giữa các switch để chống vòng lặp (STP). Máy tính thường không bao giờ gửi BPDU → cổng access mà thấy BPDU là có chuyện.
+- **fail2ban** = "bảo vệ" đọc log, ai nhập sai mật khẩu quá nhiều lần thì cấm cửa một thời gian.
+::
+
+'''
+
+QUICK07 = '''::note 🔑 Giải nghĩa nhanh (đọc 30 giây, không hàn lâm)
+- **Metric** = con số theo thời gian (CPU, byte/giây); **log** = dòng nhật ký chi tiết; **alert** = luật "nếu số X vượt Y trong Z phút thì báo".
+- **Prometheus** đi "thu" số liệu (scrape) từ **exporter**; **Alertmanager** quyết định báo ai, gộp, ẩn (inhibit) hay tạm tắt (silence).
+- **IDS/IPS (Suricata)** = camera an ninh cho mạng: IDS chỉ quay & báo, IPS đứng chắn ngang để chặn. **eve.json** là nhật ký JSON của Suricata.
+- **NetFlow** = hoá đơn chi tiết cuộc gọi (ai gọi ai, bao lâu, bao nhiêu) — không ghi nội dung.
+- **Beaconing** = máy nhiễm mã độc "điểm danh" đều đặn về máy chủ điều khiển (C2). **Alert fatigue** = báo quá nhiều tới mức người trực bỏ sót báo động thật.
+::
+
+'''
+
+TABLE07 = '''### 5) 🛡️ Tấn công → Phát hiện & phản ứng: luật & lệnh
+| Tấn công / hành vi | Tín hiệu nhìn thấy | Luật / lệnh phát hiện | Phản ứng |
+|---|---|---|---|
+| Quét cổng nội bộ | 1 IP → nhiều cổng/đích, nhiều RST | Suricata `ET SCAN`, NetFlow fan-out, Zeek `conn.log` | Cô lập máy nguồn, điều tra vì sao nó quét |
+| Dò mật khẩu SSH | nhiều SYN/đăng nhập sai từ 1 IP | Suricata `threshold: track by_src, count 5, seconds 60`; log `Failed password` | fail2ban / chặn IP; bắt buộc SSH key |
+| C2 beaconing | kết nối đều đặn, gói nhỏ, domain mới | `jq` eve.json theo `dest_ip` + khoảng thời gian; JA3/JA4, DNS log | Cô lập + **giữ bằng chứng**, chặn IoC, săn trên máy khác |
+| Rò rỉ dữ liệu | egress tăng bất thường, giờ lạ, đích lạ | PromQL `rate(node_network_transmit_bytes_total[5m])` so baseline; NetFlow top-talker | Chặn đích, khoanh phạm vi dữ liệu, báo cáo |
+| Tắt agent "tàng hình" | metric/log ngừng đến | `up == 0`, `absent(...)` kèm `for: 5m` | Coi như sự cố an ninh, kiểm tra máy ngay |
+| DDoS vào dịch vụ | bps/pps tăng vọt, 5xx tăng | `rate(node_network_receive_bytes_total[5m])*8 > ngưỡng` | Kích hoạt quy trình DDoS (Đề 05) |
+
+::note Mở rộng — các tính năng Alertmanager & Suricata dễ nhầm
+- Alertmanager: **group_by** (gộp) · **inhibit_rules** (cảnh báo gốc ẩn cảnh báo phụ) · **silence** (tắt có thời hạn, có lý do) · **route/receiver** (gửi tới đâu) · `repeat_interval` (nhắc lại).
+- Suricata action: **alert** (báo) · **drop** (chặn + báo, cần inline) · **reject** (chặn + gửi RST) · **pass** (bỏ qua). Tinh chỉnh: `threshold.config` với **suppress** (tắt theo chữ ký + IP) / **threshold** / **rate_filter**.
+- PromQL: counter → luôn dùng `rate()`/`increase()`; **gauge** dùng trực tiếp; `for:` chống báo động "chập chờn" (flapping).
+::
+
+'''
+
+TERM07 = '''### 🖥️ Mô phỏng thao tác thực tế (bấm ▶ để gõ từng lệnh)
+Tình huống 1: ca trực SOC, Suricata trên cổng span của core switch báo nhiều cảnh báo. Bạn SSH vào cảm biến IDS.
+
+```term
+title: analyst@ids01: ~ — đọc cảnh báo Suricata
+prompt: analyst@ids01:~$
+> tail -n 3 /var/log/suricata/fast.log
+~12/15/2026-09:12:44.120331  [**] [1:2010937:3] ET SCAN Suspicious inbound to mySQL port 3306 [**] [Classification: Potentially Bad Traffic] [Priority: 2] {TCP} 10.10.20.15:51233 -> 10.10.30.5:3306
+~12/15/2026-09:12:44.120998  [**] [1:2009582:3] ET SCAN NMAP -sS window 1024 [**] [Classification: Attempted Information Leak] [Priority: 2] {TCP} 10.10.20.15:51233 -> 10.10.30.6:22
+12/15/2026-09:12:45.004112  [**] [1:2013028:7] ET POLICY curl User-Agent Outbound [**] [Classification: Attempted Information Leak] [Priority: 2] {TCP} 10.10.40.2:39012 -> 192.0.2.80:443
+!! Đọc một dòng fast.log: thời gian · `[gid:sid:rev]` · **tên chữ ký** (ET SCAN = quét) · phân loại & **Priority** (1 cao nhất) · giao thức · **nguồn → đích**. Máy nội bộ 10.10.20.15 đang quét các máy chủ khác.
+> jq -r 'select(.event_type=="alert") | .alert.signature' /var/log/suricata/eve.json | sort | uniq -c | sort -rn | head -n 4
+~   1862 ET POLICY curl User-Agent Outbound
+    214 ET SCAN NMAP -sS window 1024
+     57 ET SCAN Suspicious inbound to mySQL port 3306
+      3 ET MALWARE Possible Beacon Activity
+!! 1 862 cảnh báo "curl" là nhiễu từ script backup (10.10.40.2) — nguyên nhân **alert fatigue**. Nhưng **3 cảnh báo MALWARE** nằm cuối danh sách mới là thứ đáng xem nhất.
+> jq -c 'select(.event_type=="alert" and (.alert.signature|test("Beacon"))) | {ts:.timestamp, src:.src_ip, dst:.dest_ip, sni:.tls.sni}' /var/log/suricata/eve.json
+~{"ts":"2026-12-15T08:59:02.551+0700","src":"10.10.20.15","dst":"198.51.100.77","sni":"cdn-update-check.top"}
+~{"ts":"2026-12-15T09:00:02.880+0700","src":"10.10.20.15","dst":"198.51.100.77","sni":"cdn-update-check.top"}
+~{"ts":"2026-12-15T09:01:03.102+0700","src":"10.10.20.15","dst":"198.51.100.77","sni":"cdn-update-check.top"}
+!! Cùng máy **10.10.20.15** (chính là máy đang quét): gọi ra ngoài **đúng mỗi ~60 giây** tới domain lạ → **beaconing C2**. Máy đã bị chiếm và đang do thám nội bộ (lateral movement).
+> echo "suppress gen_id 1, sig_id 2013028, track by_src, ip 10.10.40.2" | sudo tee -a /etc/suricata/threshold.config
+suppress gen_id 1, sig_id 2013028, track by_src, ip 10.10.40.2
+> sudo suricatasc -c reload-rules
+~{"message": "done", "return": "OK"}
+!! Tinh chỉnh **hẹp nhất**: chỉ tắt chữ ký curl cho đúng IP máy backup — máy khác dùng curl ra ngoài vẫn bị báo.
+= Đọc cảnh báo IDS: thống kê theo chữ ký → bỏ qua nhiễu đã biết (suppress có phạm vi) → tương quan theo **IP nguồn** (quét + beacon cùng máy) → mở sự cố, cô lập, giữ bằng chứng.
+```
+
+Tình huống 2: Grafana báo srv01 "No data". Bạn kiểm tra bằng Prometheus/Alertmanager trên máy giám sát.
+
+```term
+title: ops@mon01: ~ — Prometheus & Alertmanager
+prompt: ops@mon01:~$
+> curl -s 'http://localhost:9090/api/v1/query?query=up%3D%3D0' | jq -r '.data.result[] | "\\(.metric.instance) \\(.metric.job) up=\\(.value[1])"'
+~srv01:9100 node up=0
+!! Chỉ srv01 mất. Prometheus vẫn chạy (truy vấn được) nên lỗi ở phía **target**: máy chết, mạng, hay exporter bị **tắt có chủ đích**?
+> ssh srv01 'systemctl status node_exporter --no-pager | head -n 3; last -n 2'
+○ node_exporter.service - Prometheus Node Exporter
+~     Loaded: loaded (/etc/systemd/system/node_exporter.service; enabled)
+~     Active: inactive (dead) since Tue 2026-12-15 02:47:10 +07; 6h ago
+~deploy   pts/1        192.0.2.77       Tue Dec 15 02:45   still logged in
+reboot   system boot  6.8.0-49-generic Mon Dec 14 07:01   still running
+!! Exporter bị **dừng lúc 02:47**, 2 phút sau khi tài khoản `deploy` đăng nhập từ **IP ngoài 192.0.2.77** lúc nửa đêm → nghi bị xâm nhập. "Mất tín hiệu" chính là tín hiệu.
+> cat /etc/prometheus/rules/availability.yml
+groups:
+- name: availability
+  rules:
+  - alert: TargetDown
+    expr: up{job="node"} == 0
+    for: 5m
+    labels: { severity: critical }
+    annotations: { summary: "{{ $labels.instance }} không scrape được > 5 phút" }
+> promtool check rules /etc/prometheus/rules/availability.yml
+Checking /etc/prometheus/rules/availability.yml
+~  SUCCESS: 1 rules found
+!! Luôn `promtool check rules` trước khi reload (giống `nginx -t`). Cảnh báo này có tồn tại — câu hỏi là vì sao không ai phản ứng lúc 02:52?
+> amtool silence query
+ID                                    Matchers              Ends At                  Created By  Comment
+~3f1c2a9e-5b7d-4f0e-9a61-1d2e3c4b5a60  instance="srv01:9100"  2026-12-22 02:46:00 UTC  deploy      maintenance
+!! Có một **silence 7 ngày** do chính tài khoản `deploy` tạo **lúc 02:46** — kẻ tấn công đã tắt cảnh báo trước khi tắt exporter. Silence hợp lệ phải có mã thay đổi (CR) và thời hạn ngắn.
+> amtool silence expire 3f1c2a9e-5b7d-4f0e-9a61-1d2e3c4b5a60
+= Hệ giám sát cũng là mục tiêu tấn công: giới hạn quyền tạo silence, cảnh báo khi có silence dài/bất thường, đẩy log ra hệ thống tập trung ngay khi sinh.
+```
+
+'''
+
 THEORY = {
     # ===================== Đề 04 – WAF & An toàn Web =====================
     'vcs04': (
@@ -351,6 +570,7 @@ THEORY = {
 
     # ===================== Đề 05 – DDoS & Giảm thiểu =====================
     'vcs05': (
+        QUICK05 +
         '### 1) Phân loại DDoS (3 nhóm — theo Cloudflare)\n'
         '- **Volumetric (thể tích)** – ngập **băng thông**, đo bằng **bit/giây (bps)**; vd UDP flood, phần lớn dùng amplification.\n'
         '- **Protocol (L3/L4)** – cạn **tài nguyên** thiết bị (firewall/LB/bảng kết nối), đo bằng **gói/giây (pps)**; vd **SYN flood**.\n'
@@ -393,7 +613,7 @@ THEORY = {
         '- **TTM** (time-to-mitigate) = thời gian tới khi biện pháp giảm thiểu có hiệu lực — chỉ số SLA quan trọng.\n'
         '- Vòng đời ứng phó (NIST): **Chuẩn bị → Phát hiện & Phân tích → Ngăn chặn/Diệt trừ/Khôi phục → Hậu sự cố**. '
         'Vượt dung lượng cục bộ → chuyển hướng qua scrubbing/upstream; báo cáo khách hàng; **diễn tập (drill)** định kỳ.\n'
-        '\n'
+        '\n' + TABLE05 + TERM05 +
         '### 🖥️ Xem giao diện & dữ liệu thực tế\n'
         '- [Cloudflare Radar](https://radar.cloudflare.com) — bảng theo dõi tấn công & lưu lượng Internet thời gian thực.\n'
         '- [Cloudflare – Chống DDoS](https://www.cloudflare.com/learning/ddos/how-to-prevent-ddos-attacks/) — tài liệu học.\n'
@@ -403,6 +623,7 @@ THEORY = {
 
     # ============ Đề 06 – Linux, Web, Ảo hóa & Cloud ============
     'vcs06': (
+        QUICK06 +
         '### 1) Gia cố máy chủ Linux\n'
         '- Giảm bề mặt tấn công: **tắt dịch vụ không dùng**, **least privilege**, dùng **sudo** (có log) thay root, '
         '**quản lý bản vá (patching)** kịp thời.\n'
@@ -495,6 +716,7 @@ THEORY = {
 
     # ============ Đề 07 – Giám sát, SOC & Ứng phó ============
     'vcs07': (
+        QUICK07 +
         '### 1) Prometheus — thu thập & cảnh báo\n'
         '- Mô hình **pull**: Prometheus **scrape** số liệu qua HTTP từ các **exporter** (vd node_exporter); '
         '**service discovery** tự tìm target. Lưu cục bộ, **không** phải kho dài hạn.\n'
@@ -534,7 +756,7 @@ THEORY = {
         '```\n'
         '- Khi xử lý: **giữ nguyên bằng chứng (preserve evidence)** trước khi thao tác; làm tròn **truyền thông** với khách hàng. '
         '*(NIST Rev 3 — 2025 — tinh chỉnh theo CSF 2.0: Detect/Respond/Recover.)*\n'
-        '\n'
+        '\n' + TABLE07 + TERM07 +
         '### 🖥️ Xem giao diện & thao tác\n'
         '- [Grafana Play](https://play.grafana.org) — dashboard thật, không cần đăng nhập.\n'
         '- [Prometheus demo](https://demo.prometheus.io) — thử gõ **PromQL** trên giao diện thật.\n'

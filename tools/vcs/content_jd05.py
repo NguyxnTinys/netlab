@@ -333,6 +333,124 @@ PARTS = [
          0,
          'Báo cáo cần mốc thời gian, loại/quy mô, biện pháp, khuyến nghị. B thiếu số liệu; C lộ bí mật; D không tóm tắt, vô dụng.'),
     ]),
+    ('Phần 5 – Tấn công ↔ Lệnh/tính năng phòng thủ', [
+        # ===== Nhận biết (3): tính năng này làm gì =====
+        ('Phòng thủ DDoS · Nhận biết',
+         '**SYN cookies** (`net.ipv4.tcp_syncookies=1`) giúp máy chủ chống SYN flood bằng cách nào?',
+         ['Mã hoá trạng thái kết nối vào số thứ tự SYN-ACK nên **không giữ bản ghi nửa mở** khi hàng đợi SYN đầy',
+          'Chặn toàn bộ gói SYN đến từ các địa chỉ IP nằm ngoài danh sách cho phép đã cấu hình trên tường lửa',
+          'Giới hạn số request HTTP mỗi giây của từng IP nguồn và trả mã lỗi 429 khi vượt quá ngưỡng đặt ra',
+          'Kiểm tra địa chỉ nguồn có đi vào đúng giao diện theo bảng định tuyến để loại bỏ gói giả mạo IP'],
+         0,
+         'SYN cookies "nhét" thông tin kết nối vào ISN của SYN-ACK; chỉ khi client trả ACK hợp lệ mới dựng kết nối → bảng nửa mở không bị cạn. '
+         'B là allowlist (không khả thi với dịch vụ công khai); C là `limit_req` (L7); D là uRPF/BCP38 (chống giả IP).'),
+        ('Phòng thủ DDoS · Nhận biết',
+         'Trong nginx, cặp chỉ thị **`limit_req_zone` + `limit_req`** dùng để làm gì?',
+         ['Giới hạn **tốc độ request** theo khoá (thường là IP client), request vượt mức bị trễ hoặc từ chối',
+          'Giới hạn **số kết nối đồng thời** mà mỗi IP client được phép mở tới máy chủ web cùng một lúc',
+          'Giới hạn **kích thước phần thân** request gửi lên để chặn việc tải lên các tệp tin quá lớn',
+          'Giới hạn **băng thông tải xuống** của mỗi phản hồi để chia đều đường truyền cho mọi người dùng'],
+         0,
+         '`limit_req` = rate limit số request/giây (thuật toán leaky bucket), hợp với HTTP flood. '
+         'Đếm kết nối đồng thời là `limit_conn` (hợp Slowloris); thân request là `client_max_body_size`; băng thông là `limit_rate` — các "họ hàng" dễ nhầm.'),
+        ('Phòng thủ DDoS · Nhận biết',
+         '**RTBH (Remote Triggered Black Hole)** trong BGP có tác dụng gì khi bị DDoS thể tích?',
+         ['Yêu cầu nhà mạng **vứt bỏ toàn bộ lưu lượng tới IP bị tấn công** ngay tại biên của họ',
+          'Lọc chọn lọc chỉ các gói khớp mẫu tấn công theo cổng, giao thức và độ dài ở router biên',
+          'Chuyển hướng lưu lượng qua trung tâm làm sạch rồi trả phần lưu lượng sạch về máy chủ gốc',
+          'Phân tán lưu lượng tới nhiều điểm hiện diện cùng quảng bá một địa chỉ IP trên Internet'],
+         0,
+         'RTBH quảng bá prefix nạn nhân (thường /32) kèm community BLACKHOLE (65535:666, RFC 7999) → upstream drop tất cả, '
+         'bảo vệ đường truyền & khách khác nhưng **nạn nhân cũng mất kết nối** ("hy sinh một IP"). '
+         'B là BGP Flowspec; C là scrubbing; D là anycast.'),
+        # ===== Thông hiểu (3): chọn biện pháp đúng loại tấn công =====
+        ('Phòng thủ DDoS · Thông hiểu',
+         'Máy chủ web bị **Slowloris**: hàng nghìn kết nối gửi header nhỏ giọt, băng thông rất thấp nhưng hết worker. Biện pháp đúng gốc?',
+         ['Giảm `client_header_timeout`/`client_body_timeout` và dùng `limit_conn` giới hạn kết nối đồng thời mỗi IP',
+          'Bật SYN cookies trên kernel để máy chủ không giữ trạng thái các kết nối TCP còn nửa mở',
+          'Nhờ nhà mạng kích hoạt RTBH để vứt bỏ toàn bộ lưu lượng gửi tới địa chỉ IP của máy chủ',
+          'Tăng `limit_req` rate cho mỗi IP để các request chậm được xử lý xong nhanh hơn trước đây'],
+         0,
+         'Slowloris đã hoàn tất bắt tay TCP (không phải SYN flood) và lưu lượng nhỏ (RTBH là quá tay, tự cắt dịch vụ). '
+         'Đòn bẩy đúng: cắt kết nối chậm (timeout) + giới hạn số kết nối/IP (`limit_conn`); đặt reverse proxy/CDN có buffer phía trước. '
+         '`limit_req` đếm request đã gửi xong — Slowloris gần như không gửi xong request nào.'),
+        ('Phòng thủ DDoS · Thông hiểu',
+         'Nạn nhân nhận **UDP nguồn cổng 123 (NTP)**, gói lớn, từ hàng nghìn máy chủ NTP hợp pháp. Về phía **nhà mạng/chủ máy chủ NTP**, biện pháp nào giải quyết tận gốc?',
+         ['Lọc IP nguồn giả mạo ở biên (**BCP38/uRPF**) và tắt lệnh `monlist` trên các máy chủ NTP mở',
+          'Bật SYN cookies trên các máy chủ NTP để chúng không giữ trạng thái kết nối nửa mở nữa',
+          'Bật `limit_req` trên máy chủ web của nạn nhân để giới hạn số request HTTP mỗi giây mỗi IP',
+          'Yêu cầu nạn nhân đổi sang dùng NTP qua TCP để các máy chủ NTP không thể phản hồi được nữa'],
+         0,
+         'Đây là **reflection/amplification**: kẻ tấn công giả IP nguồn = nạn nhân, gửi truy vấn nhỏ `monlist` → phản hồi lớn gấp hàng trăm lần. '
+         'Gốc rễ: mạng cho phép gói giả IP rời đi (thiếu BCP38) + máy chủ "khuếch đại" mở. SYN cookies là TCP; `limit_req` là HTTP; nạn nhân không điều khiển được NTP của người khác.'),
+        ('Phòng thủ DDoS · Thông hiểu',
+         'DDoS thể tích **40 Gbps** nhắm vào máy chủ có đường truyền **10 Gbps**. Vì sao **chặn bằng iptables/nftables trên chính máy chủ** gần như vô ích?',
+         ['Đường truyền đã **bão hoà trước khi gói tới máy chủ** — phải lọc ở upstream (scrubbing, nhà mạng, RTBH/Flowspec)',
+          'Iptables/nftables chỉ lọc được gói TCP nên không thể xử lý gói UDP chiếm phần lớn tấn công thể tích',
+          'Luật tường lửa trên máy chủ chỉ có hiệu lực sau khi khởi động lại hệ điều hành nên phản ứng quá chậm',
+          'Tường lửa trên máy chủ sẽ chặn luôn cả lưu lượng hợp lệ vì không thể phân biệt bất kỳ gói tin nào'],
+         0,
+         'Nguyên tắc: **lọc ở nơi còn dư dung lượng**. 40 Gbps vào ống 10 Gbps → nghẽn ở router/đường truyền phía trên, gói hợp lệ bị rơi trước khi máy chủ kịp lọc. '
+         'B sai (nftables lọc mọi giao thức); C sai (luật có hiệu lực ngay); D sai (lọc được theo cổng/nguồn — chỉ là không kịp).'),
+        # ===== Vận dụng (4): chọn đúng lệnh / cấu hình =====
+        ('Phòng thủ DDoS · Vận dụng',
+         'Cần **chỉ bắt các gói SYN (không phải SYN-ACK)** tới cổng 443 để xem nguồn tấn công. Lệnh tcpdump nào đúng?',
+         ["`tcpdump -nn -i eth0 'tcp[tcpflags] & (tcp-syn|tcp-ack) == tcp-syn and dst port 443'`",
+          "`tcpdump -nn -i eth0 'tcp[tcpflags] & tcp-syn != 0 and dst port 443'`",
+          "`tcpdump -nn -i eth0 'udp and dst port 443 and tcp-syn'`",
+          "`tcpdump -nn -i eth0 'tcp and src port 443 and tcp[tcpflags] == tcp-ack'`"],
+         0,
+         'Lấy bit SYN và ACK, yêu cầu chỉ SYN bật → đúng gói mở kết nối từ client. '
+         'B bắt cả SYN-ACK (máy chủ trả lời); C sai cú pháp (trộn udp với cờ TCP); D bắt gói ACK đi RA từ cổng 443. `-nn` = không phân giải tên/cổng, tránh làm chậm khi lưu lượng lớn.'),
+        ('Phòng thủ DDoS · Vận dụng',
+         'Cấu hình nginx nào **giới hạn mỗi IP 10 request/giây, cho phép dồn tạm 20 request** và trả mã **429** khi vượt?',
+         ['`limit_req_zone $binary_remote_addr zone=perip:10m rate=10r/s;` + trong location: `limit_req zone=perip burst=20 nodelay; limit_req_status 429;`',
+          '`limit_conn_zone $binary_remote_addr zone=perip:10m;` + trong location: `limit_conn perip 10; limit_conn_status 429;`',
+          '`limit_req_zone $server_name zone=perip:10m rate=10r/s;` + trong location: `limit_req zone=perip burst=20 nodelay; limit_req_status 429;`',
+          '`limit_rate 10k;` + trong location: `limit_rate_after 20m; return 429;`'],
+         0,
+         'Khoá phải là IP client (`$binary_remote_addr` tiết kiệm bộ nhớ). `burst=20` cho phép đỉnh ngắn, `nodelay` xử lý ngay phần burst thay vì xếp hàng. Mặc định nginx trả **503**, nên đặt `limit_req_status 429`. '
+         'B giới hạn kết nối đồng thời (không phải tốc độ); C dùng `$server_name` → toàn bộ người dùng chung MỘT hạn mức (tự DoS chính mình); D giới hạn băng thông.'),
+        ('Phòng thủ DDoS · Vận dụng',
+         'Máy chủ Linux đang bị SYN flood, `dmesg` chưa thấy "Sending cookies". Bộ lệnh nào **bật SYN cookies và tăng hàng đợi SYN** đúng cách?',
+         ['`sysctl -w net.ipv4.tcp_syncookies=1` và `sysctl -w net.ipv4.tcp_max_syn_backlog=8192` (ghi vào /etc/sysctl.d/ để giữ sau reboot)',
+          '`sysctl -w net.ipv4.ip_forward=1` và `sysctl -w net.ipv4.tcp_fin_timeout=5` (ghi vào /etc/sysctl.d/ để giữ sau reboot)',
+          '`sysctl -w net.ipv4.tcp_syncookies=0` và `sysctl -w net.ipv4.tcp_synack_retries=10` (ghi vào /etc/sysctl.d/ để giữ sau reboot)',
+          '`sysctl -w net.ipv4.icmp_echo_ignore_all=1` và `sysctl -w net.core.somaxconn=16` (ghi vào /etc/sysctl.d/ để giữ sau reboot)'],
+         0,
+         '`tcp_syncookies=1` bật cookies khi hàng đợi đầy; tăng `tcp_max_syn_backlog` để chịu thêm. Thường giảm `tcp_synack_retries` (2–3) để giải phóng slot nhanh. '
+         'B: ip_forward biến máy thành router; C tắt cookies và **tăng** số lần gửi lại → càng cạn; D chặn ping và giảm somaxconn → tệ hơn.'),
+        ('Phòng thủ DDoS · Vận dụng',
+         'Bạn cần nhờ nhà mạng **blackhole IP 203.0.113.50** đang bị tấn công 40 Gbps. Trên router biên (Cisco), quảng bá thế nào là đúng?',
+         ['Quảng bá **203.0.113.50/32** tới upstream kèm **community 65535:666** (BLACKHOLE) theo thoả thuận RTBH với nhà mạng',
+          'Quảng bá **203.0.113.0/24** tới upstream kèm **community no-export** để chặn toàn bộ lưu lượng vào dải mạng đó',
+          'Thêm `ip route 203.0.113.50 255.255.255.255 Null0` trên router nội bộ mà không quảng bá gì ra ngoài cho upstream',
+          'Rút toàn bộ quảng bá BGP của công ty khỏi Internet để kẻ tấn công không còn tìm thấy địa chỉ IP bị tấn công'],
+         0,
+         'RTBH theo RFC 7999: /32 + community BLACKHOLE → upstream drop **trước khi** vào đường truyền của bạn. '
+         'B: no-export không phải lệnh blackhole, /24 hy sinh cả dải; C: null-route cục bộ vẫn để 40 Gbps làm nghẽn đường truyền; D: tự cắt mạng toàn công ty.'),
+        # ===== Phân tích (2): đọc output thật để kết luận =====
+        ('Phòng thủ DDoS · Phân tích',
+         '`ss -s` cho thấy **synrecv 61 830**; `tcpdump` thấy SYN tới cổng 443 từ hàng chục nghìn IP khác nhau, **TTL và window lộn xộn**, gần như không có ACK quay lại; '
+         '`dmesg`: *"TCP: request_sock_TCP: Possible SYN flooding on port 443. Sending cookies."* Băng thông vào ~600 Mbps / đường 10 Gbps. Kết luận & hành động hợp lý nhất?',
+         ['SYN flood với IP nguồn giả mạo; kernel đã dùng SYN cookies — chặn theo IP vô ích, nên giữ cookies, giảm synack_retries, theo dõi và báo nhà mạng/scrubbing nếu leo thang',
+          'HTTP flood từ botnet thật; nên bật limit_req 1 request/giây mỗi IP và chặn từng IP nguồn bằng nftables cho tới khi tấn công dừng hẳn',
+          'Tấn công thể tích đã làm bão hoà đường truyền; nên yêu cầu nhà mạng kích hoạt RTBH ngay lập tức cho địa chỉ IP của máy chủ web',
+          'Flash crowd do chiến dịch khuyến mãi; người dùng thật đang truy cập nên chỉ cần tăng số worker nginx và không cần hành động nào khác'],
+         0,
+         'Dấu hiệu SYN flood giả IP: rất nhiều SYN-RECV, nguồn rải rác & thuộc tính gói ngẫu nhiên, **không** hoàn tất bắt tay; kernel tự kích hoạt cookies. '
+         '600 Mbps/10 Gbps → đường truyền chưa bão hoà, RTBH là tự cắt dịch vụ. Không có request HTTP hoàn chỉnh → không phải HTTP flood; flash crowd hoàn tất bắt tay và có request thật.'),
+        ('Phòng thủ DDoS · Phân tích',
+         'Thống kê access log 5 phút: **1 IP** gửi 12 488 request tới `/search?q=<chuỗi ngẫu nhiên>`, UA `python-requests/2.31`; '
+         'các IP còn lại phân bố đều, trang chủ phục vụ bình thường nhưng **CPU DB 100%**. Đánh giá & xử lý đúng nhất?',
+         ['HTTP flood L7 nhắm endpoint tốn tài nguyên (cache-busting bằng tham số ngẫu nhiên) — rate limit riêng cho /search, chặn IP/UA đó, cân nhắc challenge ở CDN',
+          'SYN flood nhắm cổng 443 làm cạn bảng kết nối nửa mở — bật SYN cookies trên kernel và tăng hàng đợi tcp_max_syn_backlog lên mức cao',
+          'Tấn công khuếch đại DNS làm bão hoà băng thông — yêu cầu nhà mạng lọc UDP nguồn cổng 53 tại biên và bật BCP38 ở phía họ',
+          'Lỗi cấu hình cơ sở dữ liệu không liên quan bảo mật — chỉ cần nâng cấp phần cứng máy chủ DB và để nguyên hệ thống web như cũ'],
+         0,
+         'Tham số ngẫu nhiên khiến **cache không trúng** → mọi request rơi xuống DB đắt đỏ: kiểu HTTP flood tinh vi, ít IP nhưng hiệu quả. '
+         'Xử lý theo **đặc trưng request** (đường dẫn, UA, tần suất) chứ không theo băng thông. Các phương án khác sai tầng (L4/L3) hoặc bỏ qua bằng chứng tấn công.'),
+    ]),
 ]
 
 

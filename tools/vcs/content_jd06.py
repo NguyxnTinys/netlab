@@ -334,8 +334,8 @@ PARTS = [
          'Giới hạn CPU/RAM/ container tránh "noisy neighbor"/DoS tài nguyên host. B,C,D sai hoàn toàn.'),
     ]),
     ('Phần 5 – Tấn công ↔ Lệnh/tính năng phòng thủ', [
-        # ---- Mức Thông hiểu: nhận diện đúng biện pháp cho từng tấn công ----
-        ('Phòng thủ L2 · Thông hiểu',
+        # ===== Nhận biết (3): tấn công nào ↔ tính năng nào =====
+        ('Phòng thủ L2 · Nhận biết',
          'Kẻ tấn công bơm ồ ạt MAC giả làm tràn bảng CAM của switch (**MAC flooding**). Tính năng nào khắc chế trực tiếp?',
          ['Bật **Port Security** để giới hạn số MAC học trên mỗi cổng và xử phạt khi vượt ngưỡng',
           'Bật **Dynamic ARP Inspection** để đối chiếu gói ARP với bảng binding DHCP snooping',
@@ -344,7 +344,7 @@ PARTS = [
          0,
          'MAC flooding nhắm bảng CAM theo cổng → Port Security (giới hạn/ghim MAC) là biện pháp đúng gốc. '
          'DAI chống ARP spoofing, DHCP Snooping chống rogue DHCP, BPDU Guard bảo vệ STP — đúng tính năng nhưng SAI loại tấn công.'),
-        ('Phòng thủ L2 · Thông hiểu',
+        ('Phòng thủ L2 · Nhận biết',
          'Máy trạm bị **ARP spoofing** nên lưu lượng bị chuyển hướng qua kẻ tấn công (MITM). Biện pháp phù hợp nhất?',
          ['**Dynamic ARP Inspection (DAI)** đối chiếu gói ARP với bảng binding rồi loại gói giả',
           '**Port Security** giới hạn số địa chỉ MAC được phép học trên từng cổng truy nhập',
@@ -353,7 +353,7 @@ PARTS = [
          0,
          'ARP spoofing là gói ARP giả → DAI kiểm tra tính hợp lệ của ARP (dựa trên DHCP snooping). '
          'Port Security chỉ đếm MAC, không soi nội dung ARP; 802.1X là xác thực cổng; Root Guard thuộc STP — khác bài toán.'),
-        ('Phòng thủ L2 · Thông hiểu',
+        ('Phòng thủ L2 · Nhận biết',
          'Trong mạng xuất hiện **DHCP server giả (rogue DHCP)** phát gateway/DNS độc. Nên bật gì trên switch?',
          ['**DHCP Snooping** và chỉ đặt cổng uplink tới server thật là "trust"',
           '**IP Source Guard** để lọc gói theo đúng cặp IP–MAC–cổng trong bảng binding',
@@ -362,6 +362,7 @@ PARTS = [
          0,
          'Rogue DHCP bị chặn bằng DHCP Snooping (chỉ cổng trust mới được gửi DHCP-offer). '
          'IP Source Guard & DAI là tính năng "ăn theo" bảng binding do snooping dựng — không trực tiếp chặn offer giả; Port Security không liên quan DHCP.'),
+        # ===== Thông hiểu (3): vì sao chọn biện pháp này mà không phải biện pháp kia =====
         ('Phòng thủ STP · Thông hiểu',
          'Thiết bị lạ cắm vào **cổng truy nhập** phát BPDU để tranh làm root-bridge. Cấu hình nào phản ứng đúng?',
          ['**BPDU Guard**: lập tức đưa cổng access về err-disable khi nhận bất kỳ BPDU nào',
@@ -389,7 +390,7 @@ PARTS = [
          0,
          'Brute-force SSH là dò mật khẩu tầng ứng dụng → khoá public key + fail2ban là đúng gốc. '
          'SYN cookies chống SYN flood; Port Security/DHCP Snooping là biện pháp L2 — sai tầng.'),
-        # ---- Mức Vận dụng: chọn/điền đúng lệnh trong tình huống cụ thể ----
+        # ===== Vận dụng (4): chọn/điền đúng lệnh trong tình huống cụ thể =====
         ('Phòng thủ L2 · Vận dụng',
          'Bạn muốn khi có vi phạm Port Security thì **bỏ gói vi phạm và ghi log/counter nhưng KHÔNG tắt cổng**. Chọn chế độ vi phạm nào?',
          ['`switchport port-security violation restrict`',
@@ -425,6 +426,30 @@ PARTS = [
          0,
          'Mặc định mọi cổng là "untrust" nên DHCP-offer bị chặn; phải đánh dấu cổng hướng tới server thật là **trust**. '
          'Các cách khác không mở đường cho offer hợp lệ (và tắt snooping thì mất luôn bảo vệ).'),
+        # ===== Phân tích (2): đọc output/log thật để kết luận =====
+        ('Phòng thủ L2 · Phân tích',
+         'Trên switch, `show mac address-table count` cho **Total Mac Address Space Available: 0**; '
+         '`show mac address-table interface Gi0/5` có **~8 000 MAC động**, các cổng khác chỉ 1–2 MAC. '
+         'Người dùng VLAN 10 báo mạng chậm. Kết luận & hành động đúng nhất?',
+         ['MAC flooding từ thiết bị sau Gi0/5 làm đầy bảng CAM khiến switch flood khung như hub → bật Port Security (giới hạn MAC) trên các cổng access, cô lập Gi0/5',
+          'Bão broadcast do vòng lặp Spanning-Tree giữa các switch truy nhập → bật BPDU Guard trên đường uplink Gi0/5 và giảm thời gian hội tụ STP',
+          'ARP spoofing giả gateway trên VLAN 10 làm lưu lượng đi vòng qua kẻ tấn công → bật Dynamic ARP Inspection cho VLAN 10 là đủ xử lý',
+          'Bảng CAM quá nhỏ so với số người dùng thật trong VLAN 10 → nâng cấp switch dung lượng lớn hơn và tăng thời gian aging của MAC'],
+         0,
+         'Hai dấu hiệu quyết định: bảng CAM **cạn chỗ** + hàng nghìn MAC dồn về **một cổng access** (máy thường chỉ có 1–2 MAC) → MAC flooding (vd tool macof). '
+         'Khi CAM đầy, switch flood khung unicast ra mọi cổng → chậm mạng và lộ dữ liệu. '
+         'Vòng lặp STP gây bão broadcast nhưng không làm một cổng có 8 000 MAC; ARP spoofing không làm đầy CAM; nâng cấp phần cứng không giải quyết gốc (kẻ tấn công vẫn bơm tiếp).'),
+        ('Phòng thủ L2 · Phân tích',
+         'Log switch có dòng: `%SW_DAI-4-DHCP_SNOOPING_DENY: 1 Invalid ARPs (Res) on Gi0/7, vlan 10.([5c26.0a11.22bb/10.10.10.1/0011.2233.4455/10.10.10.25/…])`. '
+         'Bảng `show ip dhcp snooping binding` ghi MAC 5c26.0a11.22bb được cấp 10.10.10.57 trên Gi0/7; 10.10.10.1 là gateway. Nhận định đúng nhất?',
+         ['Máy ở Gi0/7 gửi ARP reply tự nhận là gateway 10.10.10.1 (ARP spoofing để làm MITM); DAI đã chặn — cần cô lập máy, điều tra, cân nhắc ip arp inspection limit rate',
+          'Gateway 10.10.10.1 đổi địa chỉ MAC hợp lệ sau bảo trì; DAI chặn nhầm — cần thêm ip arp inspection trust trên Gi0/7 để khôi phục kết nối ngay',
+          'Máy 10.10.10.25 bị nhiễm mã độc và đang dò quét ARP toàn VLAN 10; DAI đã ghi nhận — cần tắt cổng của máy 10.10.10.25 trên switch',
+          'Bảng DHCP snooping bị hỏng do lease hết hạn; DAI từ chối ARP hợp lệ — cần xoá bảng binding và tắt DAI tạm thời cho VLAN 10'],
+         0,
+         'Đọc bộ trong ngoặc: **MAC gửi / IP gửi / MAC đích / IP đích**. MAC 5c26.… (ở Gi0/7) tự xưng **IP gateway** trong khi binding nói nó là .57 → giả mạo ARP để chặn giữa đường. '
+         'Mức 4 = warning, DAI đã drop gói giả nên chưa có thiệt hại, nhưng phải xử lý thiết bị gốc. '
+         'Đặt trust cho Gi0/7 là mở cửa cho kẻ tấn công; .25 chỉ là đích nhận ARP; xoá binding/tắt DAI là gỡ bỏ chính lớp bảo vệ đang hoạt động đúng.'),
     ]),
 ]
 
