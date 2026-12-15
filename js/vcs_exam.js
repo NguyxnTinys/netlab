@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_10';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261215_11';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
