@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_3';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_5';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -336,6 +336,7 @@
         el.className = `fixed bottom-5 right-5 z-[9999] max-w-sm px-4 py-3 rounded-xl bg-slate-900/95 border ${color} text-sm shadow-2xl`;
         el.textContent = msg;
         document.body.appendChild(el);
+        if (window.VcsIcons) window.VcsIcons.iconize(el);
         setTimeout(() => el.remove(), 3800);
     }
 
@@ -571,7 +572,7 @@
             const left = inProgress && st.mode === 'timed' ? st.durationSec - (Date.now() - st.startedAt) / 1000 : null;
             return `<div class="glass-card p-5 flex flex-col gap-3">
                 <div class="flex items-start gap-3">
-                    <div class="w-11 h-11 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 flex items-center justify-center text-xl">${isMod(ex) ? '📚' : '🛡️'}</div>
+                    <div class="w-11 h-11 rounded-2xl bg-cyan-950/70 border border-cyan-500/40 flex items-center justify-center text-xl text-cyan-300">${isMod(ex) ? '📚' : '🛡️'}</div>
                     <div class="flex-1"><div class="text-[11px] uppercase tracking-wider text-cyan-400 font-bold">${esc(ex.short)} · ${ex.durationMin}′ · ${ex.parts.reduce((t, p) => t + p.points, 0)} điểm${isMod(ex) ? ` · ${ex.parts.length} mục` : ''}</div>
                     <h3 class="text-base font-bold text-slate-100 leading-snug">${esc(ex.title.replace(/^Đề \d+ – /, ''))}</h3></div>
                 </div>
@@ -595,10 +596,10 @@
             <td class="font-mono">${fmtClock(h.usedSec)}</td>
             <td>${h.parts.map((p) => `<span class="font-mono">${fmtPts(p.score)}/${p.max}</span>`).join(' · ')}</td>
             <td class="font-bold ${h.score >= 70 ? 'text-emerald-300' : h.score >= 50 ? 'text-amber-300' : 'text-rose-300'}">${fmtPts(h.score)}</td></tr>`).join('');
-        root.innerHTML = `
+        root.innerHTML = `<div class="vcs-home max-w-6xl mx-auto">
             <div class="glass-card p-5 sm:p-6 space-y-3">
                 <div class="flex flex-wrap items-center gap-3">
-                    <div class="text-3xl">🛡️</div>
+                    <div class="text-3xl text-cyan-300">🛡️</div>
                     <div class="flex-1 min-w-[240px]"><h2 class="text-lg sm:text-xl font-extrabold text-slate-100">Luyện thi VCS – Chuyên viên An ninh mạng / Network Security</h2>
                     <p class="text-xs text-slate-400">Mô phỏng bài kiểm tra chuyên môn 120 phút: kiến thức nền, phân tích PCAP & log thật, code review, scripting. Đáp án & rubric chấm chi tiết.</p></div>
                 </div>
@@ -614,7 +615,7 @@
                 ${hist.length ? '<button class="btn-secondary text-[11px] py-1 px-2" data-action="clear-history">Xóa lịch sử</button>' : ''}</div>
                 ${hist.length ? `<div class="overflow-x-auto"><table class="vcs-table"><tr><th>Ngày nộp</th><th>Đề</th><th>Chế độ</th><th>Thời gian</th><th>Điểm từng phần</th><th>Tổng</th></tr>${histRows}</table></div>`
                 : '<div class="text-xs text-slate-500">Chưa có lượt thi nào được lưu. Sau khi nộp bài và tự chấm rubric, bấm “Lưu kết quả”.</div>'}
-            </div>`;
+            </div></div>`;
     }
 
     // ---------------------------------------------------------------- render: exam
@@ -645,36 +646,56 @@
             const items = p.items.filter(gradable);
             const done = items.filter(isAnswered).length;
             const ps = sum ? sum.parts[i] : null;
-            return `<button class="nav-tab ${p.id === part.id ? 'active' : ''} text-xs py-1.5 px-3 whitespace-nowrap" data-action="part" data-part="${p.id}">
-                P${i + 1} · ${p.points}đ <span class="opacity-70">(${ps ? fmtPts(ps.score) + 'đ' : done + '/' + items.length})</span></button>`;
+            const pct = ps ? (ps.score / ps.max) * 100 : (done / Math.max(1, items.length)) * 100;
+            return `<button class="vcs-ptab ${p.id === part.id ? 'active' : ''}" data-action="part" data-part="${p.id}" title="${esc(p.title)}">
+                <span class="vcs-ptab-n">P${i + 1}</span>
+                <span class="vcs-ptab-t">${esc(p.title.replace(/^(Phần|Mục) \d+\s*[–-]\s*/, ''))}</span>
+                <span class="vcs-ptab-s">${ps ? fmtPts(ps.score) + '/' + ps.max + 'đ' : done + '/' + items.length}</span>
+                <span class="vcs-ptab-bar"><i style="width:${pct}%"></i></span></button>`;
+        }).join('');
+        const qnav = part.items.filter(gradable).map((it, k) => {
+            const a = state.answers[it.id];
+            let st = isAnswered(it) ? 'ans' : '';
+            if (it.type === 'mcq' && a !== undefined && (state.submitted || state.mode === 'free')) st = a === it.answer ? 'ok' : 'bad';
+            else if (state.submitted && it.type !== 'mcq') { const sc = itemScore(it); st = sc === null ? st : sc >= it.points - 1e-9 ? 'ok' : sc > 0 ? 'part' : 'bad'; }
+            return `<button class="vcs-qn ${st}" data-action="goto" data-item="${it.id}" title="${esc(it.id.toUpperCase())}">${k + 1}</button>`;
         }).join('');
         let acc = 0;
         const segs = exam.parts.map((p, i) => {
             const w = (p.suggestMin / exam.durationMin) * 100;
-            const s = `<div class="h-full border-r border-slate-950 ${['bg-cyan-700/50', 'bg-violet-700/50', 'bg-rose-700/50', 'bg-emerald-700/50'][i]} flex items-center justify-center text-[10px] text-slate-200" style="width:${w}%">P${i + 1} ${acc}′–${acc + p.suggestMin}′</div>`;
+            const s = `<div class="h-full border-r border-slate-950 ${['bg-cyan-700/60', 'bg-violet-700/60', 'bg-rose-700/60', 'bg-emerald-700/60'][i % 4]}" style="width:${w}%" title="P${i + 1}: ${acc}′–${acc + p.suggestMin}′"></div>`;
             acc += p.suggestMin;
             return s;
         }).join('');
-        root.innerHTML = `
-            <div class="sticky top-0 z-30 glass-card p-3 sm:p-4 space-y-2 !rounded-2xl">
-                <div class="flex flex-wrap items-center gap-2">
-                    <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="home">← Danh sách đề</button>
-                    <div class="flex-1 min-w-[200px] text-sm font-bold text-slate-100 truncate">${esc(exam.title)}</div>
-                    <div class="font-mono text-lg font-extrabold px-3 py-1 rounded-lg bg-slate-950/80 border border-slate-700" id="vcs-clock">--:--:--</div>
-                    <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="toggle-notes">📝 Ghi chú</button>
-                    ${state.submitted
-                        ? `<button class="btn-secondary text-xs py-1.5 px-2.5" data-action="restart">🔁 Làm lại</button>
-                           <button class="btn-primary text-xs py-1.5 px-3" data-action="save-history">💾 ${state.savedToHistory ? 'Cập nhật lịch sử' : 'Lưu kết quả'}</button>`
-                        : '<button class="btn-primary text-xs py-1.5 px-3" data-action="submit">📤 Nộp bài</button>'}
+        const actions = state.submitted
+            ? `<button class="btn-secondary text-xs py-2 px-3" data-action="restart">🔁 Làm lại</button>
+               <button class="btn-primary text-xs py-2 px-3" data-action="save-history">💾 ${state.savedToHistory ? 'Cập nhật lịch sử' : 'Lưu kết quả'}</button>`
+            : '<button class="btn-primary text-xs py-2 px-3" data-action="submit">📤 Nộp bài</button>';
+        root.innerHTML = `<div class="vcs-exam max-w-6xl mx-auto lg:grid lg:grid-cols-[272px_minmax(0,1fr)] lg:gap-5 lg:items-start">
+            <aside class="vcs-side glass-card !rounded-2xl p-3 lg:p-4 sticky z-30">
+                <div class="flex items-center gap-2">
+                    <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="home" title="Danh sách đề">←</button>
+                    <div class="flex-1 min-w-0 text-[13px] font-bold text-slate-100 leading-snug line-clamp-2">${esc(exam.title)}</div>
                 </div>
-                ${state.mode === 'timed' && !state.submitted ? `<div class="relative h-5 rounded-md overflow-hidden flex bg-slate-900">${segs}<div id="vcs-now" class="absolute top-0 bottom-0 w-0.5 bg-amber-300 shadow-[0_0_6px_#fcd34d]"></div></div>` : ''}
-                <div class="flex gap-1.5 overflow-x-auto no-scrollbar">${tabs}</div>
-                <div id="vcs-notes" class="${state.notesOpen ? '' : 'hidden'}">
-                    <textarea class="vcs-ta w-full h-28" data-field="notes" placeholder="Chỗ nào bí: ghi lại ở đây rồi chuyển câu – sau 120 phút xem lại để tự học.">${esc(state.notes)}</textarea>
+                <div class="flex lg:flex-col items-center lg:items-stretch gap-2 mt-2 lg:mt-3">
+                    <div class="vcs-clockbox"><span class="text-[10px] uppercase tracking-wider text-slate-400">${state.submitted ? 'Đã làm' : state.mode === 'timed' ? 'Còn lại' : 'Thời gian'}</span>
+                        <span class="font-mono text-lg font-extrabold text-slate-100" id="vcs-clock">--:--:--</span></div>
+                    ${state.mode === 'timed' && !state.submitted ? `<div class="hidden lg:flex relative h-1.5 rounded-full overflow-hidden bg-slate-900">${segs}<div id="vcs-now" class="absolute top-0 bottom-0 w-0.5 bg-amber-300"></div></div>` : ''}
+                    <div class="flex lg:grid lg:grid-cols-2 gap-1.5 ml-auto lg:ml-0">
+                        <button class="btn-secondary text-xs py-2 px-3" data-action="toggle-notes">📝 Ghi chú</button>${actions}</div>
                 </div>
-            </div>
+                <div id="vcs-notes" class="${state.notesOpen ? '' : 'hidden'} mt-2">
+                    <textarea class="vcs-ta w-full h-28" data-field="notes" placeholder="Chỗ nào bí: ghi lại ở đây rồi chuyển câu – cuối giờ xem lại để tự học.">${esc(state.notes)}</textarea>
+                </div>
+                <div class="vcs-ptabs mt-2 lg:mt-4">${tabs}</div>
+                <div class="hidden lg:block mt-4">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-500 mb-1.5">Câu trong phần này</div>
+                    <div class="grid grid-cols-6 gap-1.5">${qnav}</div>
+                </div>
+            </aside>
+            <main class="min-w-0 max-w-[54rem]">
             ${sum ? renderScoreboard(sum) : ''}
-            ${exam.theory && (state.mode === 'free' || state.submitted) ? `<details class="glass-card p-4 sm:p-5 mt-3 !rounded-2xl border border-sky-700/50 bg-sky-950/15">
+            ${exam.theory && (state.mode === 'free' || state.submitted) ? `<details class="glass-card p-4 sm:p-5 mt-3 lg:mt-0 !rounded-2xl border border-sky-700/50 bg-sky-950/15">
                 <summary class="cursor-pointer text-sm sm:text-base font-extrabold text-sky-300">📚 Lý thuyết tổng hợp cả đề <span class="text-[11px] font-normal text-slate-400">— tóm tắt từ tài liệu chính thống (bấm để mở)</span></summary>
                 <div class="text-sm text-slate-200 leading-relaxed mt-3 vcs-theory">${md(exam.theory)}</div></details>` : ''}
             <div class="glass-card p-4 sm:p-6 mt-3 space-y-4">
@@ -686,7 +707,10 @@
                 <div class="flex justify-between pt-2">
                     ${navBtn(part, -1)}${navBtn(part, 1)}
                 </div>
-            </div>`;
+            </div></main></div>`;
+        const hd = document.querySelector('header.navbar');
+        const hs = hd ? getComputedStyle(hd) : null;
+        root.style.setProperty('--vcs-top', (hs && /sticky|fixed/.test(hs.position) ? hd.offsetHeight : 0) + 10 + 'px');
         tick();
         startTimer();
     }
@@ -706,7 +730,7 @@
                 ${sum.parts.map((p, i) => `<div class="min-w-[120px]"><div class="text-[11px] text-slate-400">Phần ${i + 1}</div>
                     <div class="font-mono text-sm text-slate-100">${fmtPts(p.score)}/${p.max}</div>
                     <div class="h-1.5 rounded bg-slate-800 mt-1"><div class="h-full rounded bg-cyan-400" style="width:${(p.score / p.max) * 100}%"></div></div></div>`).join('')}
-                <div class="text-xs text-slate-400">⏱️ ${fmtClock(usedSec())}${state.mode === 'timed' ? ' / 02:00:00' : ''}</div>
+                <div class="text-xs text-slate-400">⏱️ ${fmtClock(usedSec())}${state.mode === 'timed' ? ' / ' + fmtClock(exam.durationMin * 60) : ''}</div>
             </div>
             ${pending ? `<div class="text-xs text-amber-300 mt-2">⚠️ Còn ${pending} câu tự luận/script chưa tự chấm – đối chiếu đáp án mẫu và tick rubric để điểm chính xác.</div>` : ''}
         </div>`;
@@ -771,11 +795,12 @@
             const liveFree = state.mode === 'free' && !state.submitted && a !== undefined;
             const reveal = state.submitted || liveFree;
             const order = state.order[it.id] || it.options.map((_, i) => i);
-            body = `<div class="space-y-1.5">${order.map((oi, k) => {
+            const short = it.options.every((o) => String(o).replace(/[*`]/g, '').length <= 42);
+            body = `<div class="${short ? 'grid grid-cols-1 sm:grid-cols-2 gap-2' : 'space-y-2'}">${order.map((oi, k) => {
                 let cls = 'border-slate-700 hover:border-cyan-600/60';
                 if (reveal) cls = oi === it.answer ? 'border-emerald-500/80 bg-emerald-950/30' : a === oi ? 'border-rose-500/80 bg-rose-950/30' : 'border-slate-800 opacity-70';
                 else if (a === oi) cls = 'border-cyan-500 bg-cyan-950/30';
-                return `<label class="flex items-start gap-2 p-2 rounded-lg border ${cls} ${reveal ? 'cursor-default' : 'cursor-pointer'} text-sm text-slate-200">
+                return `<label class="vcs-opt flex items-start gap-2.5 px-3 py-2.5 rounded-xl border ${cls} ${reveal ? 'cursor-default' : 'cursor-pointer'} text-sm text-slate-200">
                     <input type="radio" name="vcs-${it.id}" class="mt-1" data-action="mcq" data-item="${it.id}" data-opt="${oi}" ${a === oi ? 'checked' : ''} ${reveal ? 'disabled' : ''}>
                     <span><b class="text-cyan-300 mr-1">${LETTERS[k]}.</b>${inlineMd(it.options[oi])}</span></label>`;
             }).join('')}</div>${liveFree ? mcqVerdict(it, a) : ''}${reveal ? modelBox('💡 Giải thích', mcqExplain(it, order, a)) : ''}`;
@@ -828,7 +853,7 @@
         const clock = document.getElementById('vcs-clock');
         if (!clock) return;
         if (state.submitted) {
-            clock.textContent = '✔ ' + fmtClock(usedSec());
+            clock.textContent = fmtClock(usedSec());
             clock.className = clock.className.replace(/text-\S+/g, '') + ' text-emerald-300';
             return;
         }
@@ -845,7 +870,7 @@
                 submit(true);
             }
         } else {
-            clock.textContent = '⏱ ' + fmtClock((Date.now() - state.startedAt) / 1000);
+            clock.textContent = fmtClock((Date.now() - state.startedAt) / 1000);
         }
     }
 
@@ -896,6 +921,11 @@
                 return;
             case 'part':
                 state.part = t.dataset.part; saveState(); renderExam(); window.scrollTo({ top: 0 }); return;
+            case 'goto': {
+                const box = document.getElementById('vcs-item-' + t.dataset.item);
+                if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
             case 'submit': return submit(false);
             case 'restart':
                 if (confirm('Bắt đầu lượt làm mới cho đề này? (Kết quả hiện tại sẽ mất nếu chưa lưu)')) { state = newState(exam, state.mode); saveState(true); renderExam(); }
@@ -947,7 +977,17 @@
             state.answers[t.dataset.item] = Number(t.dataset.opt);
             saveState();
             const box = document.getElementById('vcs-item-' + t.dataset.item);
-            if (box) box.outerHTML = renderItem(allItems(exam).find((x) => x.id === t.dataset.item));
+            const it = allItems(exam).find((x) => x.id === t.dataset.item);
+            if (box) box.outerHTML = renderItem(it);
+            const qn = root.querySelector(`.vcs-qn[data-item="${t.dataset.item}"]`);
+            const pi = exam.parts.findIndex((p) => p.items.includes(it));
+            const tab = root.querySelectorAll('.vcs-ptab')[pi];
+            if (tab) {
+                const its = exam.parts[pi].items.filter(gradable), dn = its.filter(isAnswered).length;
+                tab.querySelector('.vcs-ptab-s').textContent = dn + '/' + its.length;
+                tab.querySelector('.vcs-ptab-bar i').style.width = (dn / its.length) * 100 + '%';
+            }
+            if (qn) qn.className = 'vcs-qn ' + (state.mode === 'free' ? (state.answers[it.id] === it.answer ? 'ok' : 'bad') : 'ans');
         } else if (t.dataset.action === 'tick') {
             const s = state.self[t.dataset.item] || (state.self[t.dataset.item] = {});
             s[t.dataset.idx] = t.checked;
@@ -998,6 +1038,7 @@
         root.addEventListener('change', onChange);
         root.addEventListener('input', (e) => (e.target.classList.contains('vcs-invert') ? refreshViewer(e.target.closest('.vcs-artifact')) : onInput(e)));
         root.addEventListener('keydown', onKeyDown);
+        if (window.VcsIcons) window.VcsIcons.observe(document.getElementById('section-vcs') || root);
         loadData(renderHome);
     }
 
