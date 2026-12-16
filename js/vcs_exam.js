@@ -605,16 +605,19 @@
                 <span class="vcs-sec-chev" aria-hidden="true"></span>
             </div>
             <div class="vcs-sec-b">${body}</div></section>`;
-        const toc = [['intro', 'Giới thiệu'], ['path', 'Lộ trình ôn tập'], ['exams', 'Đề thi thử'], ['mods', 'Ôn theo Module'], ['hist', 'Lịch sử']]
+        const toc = [['intro', 'Giới thiệu', '🛡️'], ['path', 'Lộ trình ôn tập', '🧭'], ['exams', 'Đề thi thử', '📄'], ['mods', 'Ôn theo Module', '📚'], ['hist', 'Lịch sử', '📈']]
             .filter(([k]) => (k !== 'path' || window.vcsPractice) && (k !== 'mods' || nMod))
-            .map(([k, t]) => `<button class="vcs-toc-a" data-action="sec-goto" data-sec="${k}">${t}</button>`).join('');
-        root.innerHTML = `<div class="vcs-home max-w-6xl mx-auto">
-            <div class="vcs-toc">
-                <span class="vcs-toc-l">Mục lục</span>${toc}
-                <span class="flex-1"></span>
-                <button class="vcs-toc-a" data-action="sec-all" data-open="0">Thu gọn tất cả</button>
-                <button class="vcs-toc-a" data-action="sec-all" data-open="1">Mở tất cả</button>
-            </div>
+            .map(([k, t, ic]) => `<button class="vcs-toc-a" data-action="sec-goto" data-sec="${k}"><span class="vcs-toc-ic">${ic}</span><span>${t}</span></button>`).join('');
+        root.innerHTML = `<div class="vcs-homegrid max-w-7xl mx-auto">
+            <aside class="vcs-toc">
+                <span class="vcs-toc-l">Mục lục</span>
+                <nav class="vcs-toc-list">${toc}</nav>
+                <div class="vcs-toc-all">
+                    <button class="vcs-toc-b" data-action="sec-all" data-open="0">Thu gọn tất cả</button>
+                    <button class="vcs-toc-b" data-action="sec-all" data-open="1">Mở tất cả</button>
+                </div>
+            </aside>
+            <div class="vcs-home">
             ${sec('intro', '🛡️', 'Luyện thi VCS – Chuyên viên An ninh mạng / Network Security', `${exams().length} đề · cấu trúc & cách làm bài`, `
                 <p class="text-xs text-slate-400 mb-3">Mô phỏng bài kiểm tra chuyên môn: kiến thức nền, phân tích PCAP & log thật, code review, scripting. Đáp án & rubric chấm chi tiết.</p>
                 <div class="overflow-x-auto"><table class="vcs-table"><tr><th>Phần</th><th>Nội dung</th><th>Thời gian gợi ý</th><th>Điểm</th></tr>${structure}</table></div>
@@ -625,13 +628,36 @@
             ${sec('hist', '📈', 'Lịch sử thi thử', `${hist.length} lượt`, hist.length ? `<div class="overflow-x-auto"><table class="vcs-table"><tr><th>Ngày nộp</th><th>Đề</th><th>Chế độ</th><th>Thời gian</th><th>Điểm từng phần</th><th>Tổng</th></tr>${histRows}</table></div>`
                 : '<div class="text-xs text-slate-500">Chưa có lượt thi nào được lưu. Sau khi nộp bài và tự chấm rubric, bấm “Lưu kết quả”.</div>',
                 hist.length ? '<button class="btn-secondary text-[11px] py-1 px-2" data-action="clear-history">Xóa lịch sử</button>' : '')}
-            </div>`;
+            </div></div>`;
         const ext = root.querySelector('.vcs-sec-ext');
         if (ext) {
             const h = ext.querySelector('.glass-card > div');
             if (h) { h.classList.add('vcs-sec-h', 'vcs-sec-h-ext'); h.dataset.action = 'sec-toggle'; h.dataset.sec = 'path'; h.insertAdjacentHTML('beforeend', '<span class="vcs-sec-chev" aria-hidden="true"></span>'); }
         }
         applySecState();
+        setTopVar();
+        scrollSpy();
+    }
+
+    // Tô sáng mục đang xem trong thanh Mục lục.
+    let spyObs = null;
+    function scrollSpy() {
+        if (spyObs) spyObs.disconnect();
+        if (!('IntersectionObserver' in window)) return;
+        const vis = new Map();
+        spyObs = new IntersectionObserver((ents) => {
+            ents.forEach((e) => vis.set(e.target.dataset.sec, e.isIntersecting ? e.boundingClientRect.top : null));
+            let best = null, bt = Infinity;
+            vis.forEach((top, k) => { if (top !== null && Math.abs(top) < bt) { bt = Math.abs(top); best = k; } });
+            if (best) root.querySelectorAll('.vcs-toc-a').forEach((b) => b.classList.toggle('active', b.dataset.sec === best));
+        }, { rootMargin: '-15% 0px -55% 0px' });
+        root.querySelectorAll('.vcs-sec').forEach((el) => spyObs.observe(el));
+    }
+
+    function setTopVar() {
+        const hd = document.querySelector('header.navbar');
+        const hs = hd ? getComputedStyle(hd) : null;
+        root.style.setProperty('--vcs-top', (hs && /sticky|fixed/.test(hs.position) ? hd.offsetHeight : 0) + 10 + 'px');
     }
 
     const LS_SEC = 'vcs_home_collapsed';
@@ -737,9 +763,8 @@
                     ${navBtn(part, -1)}${navBtn(part, 1)}
                 </div>
             </div></main></div>`;
-        const hd = document.querySelector('header.navbar');
-        const hs = hd ? getComputedStyle(hd) : null;
-        root.style.setProperty('--vcs-top', (hs && /sticky|fixed/.test(hs.position) ? hd.offsetHeight : 0) + 10 + 'px');
+        setTopVar();
+        if (spyObs) { spyObs.disconnect(); spyObs = null; }
         tick();
         startTimer();
     }
