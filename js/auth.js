@@ -982,26 +982,15 @@ class AuthManager {
 
         if (this.currentUser) {
             const isAdm = this.currentUser.role === 'admin';
-            this.userBadge.innerHTML = isAdm ? 
-                `<span class="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span> <strong class="text-amber-400 font-bold">👑 ADMIN</strong>` :
-                (this.currentUser.isApproved ? 
-                    `<span class="w-2 h-2 rounded-full bg-emerald-400"></span> <strong class="text-emerald-400 font-semibold">🎓 HỌC VIÊN</strong>` :
-                    `<span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span> <strong class="text-rose-400 font-semibold">🔒 CHỜ CẤP QUYỀN</strong>`
-                );
-            
-            this.userBadge.className = isAdm ? 
-                'hidden lg:inline-flex px-2.5 py-1 rounded-xl text-xs font-mono border border-amber-500/50 bg-amber-950/60 text-amber-300 items-center gap-1.5 shadow-sm shadow-amber-500/20 whitespace-nowrap' :
-                (this.currentUser.isApproved ? 
-                    'hidden lg:inline-flex px-2.5 py-1 rounded-xl text-xs font-mono border border-emerald-500/40 bg-emerald-950/60 text-emerald-300 items-center gap-1.5 whitespace-nowrap' :
-                    'hidden lg:inline-flex px-2.5 py-1 rounded-xl text-xs font-mono border border-rose-500/40 bg-rose-950/60 text-rose-300 items-center gap-1.5 whitespace-nowrap'
-                );
-
+            // Header gọn: 1 nút tài khoản = chữ cái đầu + tên + vai trò (thay cho badge riêng).
             const firstName = (this.currentUser.name || '').split(' ')[0] || 'User';
+            const role = isAdm ? ['Admin', 'nb-r-admin'] : (this.currentUser.isApproved ? ['Học viên', 'nb-r-ok'] : ['Chờ cấp quyền', 'nb-r-wait']);
+            this.userBadge.className = 'hidden';
             this.authBtn.innerHTML = `
-                <span class="text-sm sm:text-base">${window.escapeHTML(this.currentUser.avatar || '👤')}</span>
-                <span class="hidden sm:inline max-w-[110px] truncate font-bold text-slate-100">${window.escapeHTML(firstName)}</span>
+                <span class="nb-ava ${role[1]}">${window.escapeHTML(firstName.charAt(0).toUpperCase())}</span>
+                <span class="hidden sm:flex flex-col items-start leading-tight"><span class="max-w-[110px] truncate font-bold text-slate-100">${window.escapeHTML(firstName)}</span><span class="nb-role ${role[1]}">${role[0]}</span></span>
             `;
-            this.authBtn.className = 'btn-secondary text-xs py-1.5 px-2.5 sm:px-3 flex items-center gap-1.5 border-slate-700 bg-slate-800/90 rounded-lg sm:rounded-xl whitespace-nowrap';
+            this.authBtn.className = 'nb-btn nb-acct';
 
             // Show admin button if admin
             if (this.adminBtn) {
@@ -1013,11 +1002,10 @@ class AuthManager {
             }
         } else {
             // Guest mode
-            this.userBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-slate-500"></span> <span>Khách</span>`;
-            this.userBadge.className = 'hidden lg:inline-flex px-2.5 py-1 rounded-xl text-xs font-mono border border-slate-800 bg-slate-900/60 text-slate-400 items-center gap-1.5 whitespace-nowrap';
-            
-            this.authBtn.innerHTML = `<span>🔑</span> <span class="hidden sm:inline font-semibold">Đăng nhập</span>`;
-            this.authBtn.className = 'btn-primary text-xs py-1.5 px-2.5 sm:px-3 flex items-center gap-1 bg-gradient-to-r from-cyan-600 to-indigo-600 shadow-sm rounded-lg sm:rounded-xl whitespace-nowrap';
+            this.userBadge.className = 'hidden';
+            this.authBtn.innerHTML = `<i data-ic="user"></i><span class="hidden sm:inline font-semibold">Đăng nhập</span>`;
+            this.authBtn.className = 'nb-btn nb-login';
+            if (window.VcsIcons) window.VcsIcons.hydrate(this.authBtn);
 
             if (this.adminBtn) {
                 this.adminBtn.classList.add('hidden');

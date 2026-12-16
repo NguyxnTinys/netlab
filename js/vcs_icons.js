@@ -69,6 +69,16 @@
         scale: '<path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 006 0zM19 7l-3 7a3 3 0 006 0z"/>',
         castle: '<path d="M4 21V9h3V6h3v3h4V6h3v3h3v12zM10 21v-5h4v5M4 9V5h2v2M18 9V5h2v2"/>',
         code: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/>',
+        grid: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+        gamepad: '<path d="M7 7h10a5 5 0 015 5v1a4 4 0 01-7 2.6L14 15h-4l-1 .6A4 4 0 012 13v-1a5 5 0 015-5zM7 10v4M5 12h4M15.5 11h.01M18 13h.01"/>',
+        flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+        zap: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+        layers: '<path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5"/>',
+        volume: '<path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12"/>',
+        mute: '<path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 5M22 9l-5 5"/>',
+        crown: '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5zM5 19h14"/>',
+        ruler: '<path d="M3 17L17 3l4 4L7 21zM7 13l2 2M10 10l2 2M13 7l2 2"/>',
+        cap: '<path d="M2 9l10-5 10 5-10 5zM6 11v5c3 2.5 9 2.5 12 0v-5M22 9v6"/>',
     };
     // emoji → [icon, sắc thái màu]
     const MAP = {
@@ -93,6 +103,8 @@
         '🔀': ['shuffle', ''], '⚙': ['gear', ''], '🧭': ['compass', 'info'], '🔢': ['hash', ''], '🛣': ['route', ''],
         '🧾': ['receipt', ''], '⚔': ['swords', ''], '🛰': ['satellite', ''], '🦈': ['fin', 'info'], '📜': ['scroll', ''],
         '🛠': ['wrench', ''], '⚖': ['scale', ''], '🏰': ['castle', ''], '🐍': ['code', ''],
+        '🔊': ['volume', ''], '🔇': ['mute', ''], '📐': ['ruler', ''], '⚡': ['zap', ''], '👑': ['crown', 'warn'], '🎓': ['cap', ''],
+        '🎮': ['gamepad', ''], '🚩': ['flag', ''],
     };
     const keys = Object.keys(MAP).sort((a, b) => b.length - a.length).map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const RE = new RegExp(`(${keys.join('|')})\\uFE0F?`, 'gu');
@@ -119,18 +131,27 @@
         });
     }
 
+    // <i data-ic="name"> → SVG
+    function hydrate(el) {
+        if (!el || !el.querySelectorAll) return;
+        const list = el.matches && el.matches('i[data-ic]') ? [el] : [...el.querySelectorAll('i[data-ic]')];
+        list.forEach((i) => { if (!i.firstChild) i.outerHTML = svg(i.dataset.ic); });
+    }
+
     function observe(el) {
         if (!el || el.__viObs) return;
-        iconize(el);
+        hydrate(el); iconize(el);
         const obs = new MutationObserver((muts) => {
             muts.forEach((m) => {
                 if (m.type === 'characterData') iconize(m.target);
-                else m.addedNodes.forEach((n) => { if (n.nodeType === 1 || n.nodeType === 3) iconize(n); });
+                else m.addedNodes.forEach((n) => { if (n.nodeType === 1) hydrate(n); if (n.nodeType === 1 || n.nodeType === 3) iconize(n); });
             });
         });
         obs.observe(el, { childList: true, subtree: true, characterData: true });
         el.__viObs = obs;
     }
 
-    window.VcsIcons = { svg, iconize, observe };
+    window.VcsIcons = { svg, iconize, observe, hydrate };
+    const boot = () => { const h = document.querySelector('header.navbar'); if (h) observe(h); };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

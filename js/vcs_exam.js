@@ -596,26 +596,55 @@
             <td class="font-mono">${fmtClock(h.usedSec)}</td>
             <td>${h.parts.map((p) => `<span class="font-mono">${fmtPts(p.score)}/${p.max}</span>`).join(' · ')}</td>
             <td class="font-bold ${h.score >= 70 ? 'text-emerald-300' : h.score >= 50 ? 'text-amber-300' : 'text-rose-300'}">${fmtPts(h.score)}</td></tr>`).join('');
-        root.innerHTML = `<div class="vcs-home max-w-6xl mx-auto">
-            <div class="glass-card p-5 sm:p-6 space-y-3">
-                <div class="flex flex-wrap items-center gap-3">
-                    <div class="text-3xl text-cyan-300">🛡️</div>
-                    <div class="flex-1 min-w-[240px]"><h2 class="text-lg sm:text-xl font-extrabold text-slate-100">Luyện thi VCS – Chuyên viên An ninh mạng / Network Security</h2>
-                    <p class="text-xs text-slate-400">Mô phỏng bài kiểm tra chuyên môn 120 phút: kiến thức nền, phân tích PCAP & log thật, code review, scripting. Đáp án & rubric chấm chi tiết.</p></div>
-                </div>
-                <div class="overflow-x-auto"><table class="vcs-table"><tr><th>Phần</th><th>Nội dung</th><th>Thời gian gợi ý</th><th>Điểm</th></tr>${structure}</table></div>
-                <div class="text-xs text-slate-400 leading-relaxed">${md(p0 ? p0.intro.split('\n\n').slice(1).join('\n\n') : '')}</div>
+        const nEx = exams().filter((ex) => !isMod(ex)).length, nMod = exams().filter(isMod).length;
+        const sec = (key, icon, title, meta, body, extra = '') => `<section class="vcs-sec" id="vcs-sec-${key}" data-sec="${key}">
+            <div class="vcs-sec-h" data-action="sec-toggle" data-sec="${key}">
+                <span class="vcs-sec-ic">${icon}</span>
+                <h3 class="vcs-sec-t">${title}</h3>
+                <span class="vcs-sec-m">${meta}</span>${extra}
+                <span class="vcs-sec-chev" aria-hidden="true"></span>
             </div>
-            ${window.vcsPractice ? window.vcsPractice.homeSection() : ''}
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-4">${cards}</div>
-            ${modCards ? `<h3 class="text-base font-extrabold text-violet-300 mt-6">📚 Ôn theo Module khoá học — mỗi phần là một mục nhỏ (5–7 câu)</h3>
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mt-3">${modCards}</div>` : ''}
-            <div class="glass-card p-5 mt-4">
-                <div class="flex items-center justify-between mb-2"><h3 class="text-sm font-bold text-slate-100">📈 Lịch sử thi thử</h3>
-                ${hist.length ? '<button class="btn-secondary text-[11px] py-1 px-2" data-action="clear-history">Xóa lịch sử</button>' : ''}</div>
-                ${hist.length ? `<div class="overflow-x-auto"><table class="vcs-table"><tr><th>Ngày nộp</th><th>Đề</th><th>Chế độ</th><th>Thời gian</th><th>Điểm từng phần</th><th>Tổng</th></tr>${histRows}</table></div>`
-                : '<div class="text-xs text-slate-500">Chưa có lượt thi nào được lưu. Sau khi nộp bài và tự chấm rubric, bấm “Lưu kết quả”.</div>'}
-            </div></div>`;
+            <div class="vcs-sec-b">${body}</div></section>`;
+        const toc = [['intro', 'Giới thiệu'], ['path', 'Lộ trình ôn tập'], ['exams', 'Đề thi thử'], ['mods', 'Ôn theo Module'], ['hist', 'Lịch sử']]
+            .filter(([k]) => (k !== 'path' || window.vcsPractice) && (k !== 'mods' || nMod))
+            .map(([k, t]) => `<button class="vcs-toc-a" data-action="sec-goto" data-sec="${k}">${t}</button>`).join('');
+        root.innerHTML = `<div class="vcs-home max-w-6xl mx-auto">
+            <div class="vcs-toc">
+                <span class="vcs-toc-l">Mục lục</span>${toc}
+                <span class="flex-1"></span>
+                <button class="vcs-toc-a" data-action="sec-all" data-open="0">Thu gọn tất cả</button>
+                <button class="vcs-toc-a" data-action="sec-all" data-open="1">Mở tất cả</button>
+            </div>
+            ${sec('intro', '🛡️', 'Luyện thi VCS – Chuyên viên An ninh mạng / Network Security', `${exams().length} đề · cấu trúc & cách làm bài`, `
+                <p class="text-xs text-slate-400 mb-3">Mô phỏng bài kiểm tra chuyên môn: kiến thức nền, phân tích PCAP & log thật, code review, scripting. Đáp án & rubric chấm chi tiết.</p>
+                <div class="overflow-x-auto"><table class="vcs-table"><tr><th>Phần</th><th>Nội dung</th><th>Thời gian gợi ý</th><th>Điểm</th></tr>${structure}</table></div>
+                <div class="text-xs text-slate-400 leading-relaxed mt-3">${md(p0 ? p0.intro.split('\n\n').slice(1).join('\n\n') : '')}</div>`)}
+            ${window.vcsPractice ? `<section class="vcs-sec vcs-sec-ext" id="vcs-sec-path" data-sec="path">${window.vcsPractice.homeSection()}</section>` : ''}
+            ${sec('exams', '📄', 'Đề thi thử theo vị trí tuyển dụng', `${nEx} đề`, `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${cards}</div>`)}
+            ${nMod ? sec('mods', '📚', 'Ôn theo Module khoá học', `${nMod} đề · mỗi phần là một mục nhỏ 5–7 câu`, `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${modCards}</div>`) : ''}
+            ${sec('hist', '📈', 'Lịch sử thi thử', `${hist.length} lượt`, hist.length ? `<div class="overflow-x-auto"><table class="vcs-table"><tr><th>Ngày nộp</th><th>Đề</th><th>Chế độ</th><th>Thời gian</th><th>Điểm từng phần</th><th>Tổng</th></tr>${histRows}</table></div>`
+                : '<div class="text-xs text-slate-500">Chưa có lượt thi nào được lưu. Sau khi nộp bài và tự chấm rubric, bấm “Lưu kết quả”.</div>',
+                hist.length ? '<button class="btn-secondary text-[11px] py-1 px-2" data-action="clear-history">Xóa lịch sử</button>' : '')}
+            </div>`;
+        const ext = root.querySelector('.vcs-sec-ext');
+        if (ext) {
+            const h = ext.querySelector('.glass-card > div');
+            if (h) { h.classList.add('vcs-sec-h', 'vcs-sec-h-ext'); h.dataset.action = 'sec-toggle'; h.dataset.sec = 'path'; h.insertAdjacentHTML('beforeend', '<span class="vcs-sec-chev" aria-hidden="true"></span>'); }
+        }
+        applySecState();
+    }
+
+    const LS_SEC = 'vcs_home_collapsed';
+    function applySecState() {
+        const c = readJSON(LS_SEC, {});
+        root.querySelectorAll('.vcs-sec').forEach((el) => el.classList.toggle('collapsed', !!c[el.dataset.sec]));
+    }
+    function setSec(key, collapsed) {
+        const c = readJSON(LS_SEC, {});
+        if (key === '*') root.querySelectorAll('.vcs-sec').forEach((el) => { c[el.dataset.sec] = collapsed; });
+        else c[key] = collapsed;
+        writeJSON(LS_SEC, c);
+        applySecState();
     }
 
     // ---------------------------------------------------------------- render: exam
@@ -991,6 +1020,18 @@
                 return;
             case 'part':
                 state.part = t.dataset.part; saveState(); renderExam(); window.scrollTo({ top: 0 }); return;
+            case 'sec-toggle': {
+                const el = t.closest('.vcs-sec');
+                if (el) setSec(el.dataset.sec, !el.classList.contains('collapsed'));
+                return;
+            }
+            case 'sec-all': return setSec('*', t.dataset.open !== '1');
+            case 'sec-goto': {
+                setSec(t.dataset.sec, false);
+                const el = document.getElementById('vcs-sec-' + t.dataset.sec);
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                return;
+            }
             case 'goto': {
                 const box = document.getElementById('vcs-item-' + t.dataset.item);
                 if (box) box.scrollIntoView({ behavior: 'smooth', block: 'start' });

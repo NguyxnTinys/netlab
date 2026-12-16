@@ -26,78 +26,40 @@
 
     <div class="app-container">
         <!-- Navigation Header (Compact 2-Row Responsive Layout) -->
-        <header class="navbar px-3 py-2 sm:px-5 lg:px-8 sm:py-2.5">
-            <div class="max-w-[1800px] mx-auto space-y-2">
-                <!-- Row 1: Brand + Subject Selector + Compact Controls -->
-                <div class="flex items-center justify-between gap-2 w-full">
-                    <!-- Brand -->
-                    <div class="flex items-center gap-2 sm:gap-2.5 min-w-0">
-                        <div id="header-subject-icon-box" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center shadow-md shadow-cyan-500/25 border border-cyan-300/40 text-base sm:text-lg flex-shrink-0">
-                            <span id="header-subject-icon">🌐</span>
-                        </div>
-                        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
-                            <h1 id="header-subject-title" class="text-xs sm:text-sm md:text-base font-black tracking-tight gradient-text truncate">
-                                NETLAB • MẠNG MÁY TÍNH
-                            </h1>
-                            <span id="header-subject-code" class="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-950/80 text-cyan-300 border border-cyan-800 flex-shrink-0">
-                                NET101
-                            </span>
-                        </div>
-                    </div>
-
-                    <!-- Right Controls -->
-                    <div class="flex items-center gap-1.5 sm:gap-2 flex-shrink-0">
-                        <select id="global-subject-selector" class="subject-pill-select text-[11px] sm:text-xs py-1.5 px-2 sm:px-3 max-w-[140px] sm:max-w-[230px] truncate" title="Chuyển đổi môn học">
-                            <!-- Populated dynamically by subjectsManager -->
-                        </select>
-
-                        <span id="user-role-badge" class="hidden lg:inline-flex px-2.5 py-1 rounded-xl text-xs font-mono border border-slate-800 bg-slate-900/60 text-slate-400 items-center gap-1.5 whitespace-nowrap">
-                            <span class="w-2 h-2 rounded-full bg-slate-500"></span> Khách
-                        </span>
-
-                        <button id="admin-panel-btn" class="hidden px-2.5 py-1.5 rounded-lg sm:rounded-xl text-xs font-bold border border-amber-500/50 bg-amber-950/70 text-amber-300 hover:bg-amber-900/80 flex items-center gap-1 shadow-sm whitespace-nowrap" title="Mở Trung Tâm Quản Trị">
-                            <span>👑</span> <span class="hidden md:inline">Quản Trị</span>
-                        </button>
-
-                        <button id="auth-action-btn" class="btn-primary text-xs py-1.5 px-2.5 sm:px-3 flex items-center gap-1 bg-gradient-to-r from-cyan-600 to-indigo-600 shadow-sm rounded-lg sm:rounded-xl whitespace-nowrap" title="Tài khoản / Đăng nhập">
-                            <span>🔑</span> <span class="hidden sm:inline font-semibold">Đăng nhập</span>
-                        </button>
-
-                        <button id="sound-toggle-btn" class="btn-secondary text-xs py-1.5 px-2.5 rounded-lg sm:rounded-xl flex-shrink-0" title="Bật/Tắt âm thanh">
-                            🔊
-                        </button>
+        <header class="navbar px-3 sm:px-5 lg:px-8">
+            <div class="nb-wrap max-w-[1800px] mx-auto">
+                <!-- Brand -->
+                <div class="nb-brand">
+                    <div id="header-subject-icon-box" class="nb-logo"><span id="header-subject-icon">🌐</span></div>
+                    <div class="min-w-0 leading-tight">
+                        <h1 id="header-subject-title" class="nb-title gradient-text truncate">NETLAB • MẠNG MÁY TÍNH</h1>
+                        <span id="header-subject-code" class="nb-code">NET101</span>
                     </div>
                 </div>
 
-                <!-- Row 2: Navigation Tabs (Touch-scrollable on mobile, clean row on desktop) -->
-                <nav id="main-nav-tabs" class="flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-0.5 no-scrollbar">
-                    <button class="nav-tab active text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-dashboard">
-                        <span>📊</span> <span>Dashboard</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-quiz">
-                        <span>📝</span> <span>Luyện Thi</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-game">
-                        <span>🎮</span> <span>Runner</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-battle">
-                        <span>⚔️</span> <span>Đấu 1v1</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-ctf">
-                        <span>🚩</span> <span>CTF Lab</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-vcs">
-                        <span>🛡️</span> <span>Thi VCS</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-crypto">
-                        <span>🔐</span> <span>Lý thuyết Mật mã</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-bank">
-                        <span>📚</span> <span id="nav-bank-label">Ngân Hàng</span>
-                    </button>
-                    <button class="nav-tab text-xs sm:text-sm py-1.5 px-3 whitespace-nowrap flex-shrink-0" data-target="tab-flashcard">
-                        <span>⚡</span> <span>Flashcards</span>
-                    </button>
+                <!-- Controls -->
+                <div class="nb-ctrl">
+                    <label class="nb-select" title="Chuyển đổi môn học">
+                        <i data-ic="book"></i>
+                        <select id="global-subject-selector" class="subject-pill-select"></select>
+                    </label>
+                    <span id="user-role-badge" class="hidden"></span>
+                    <button id="admin-panel-btn" class="hidden nb-btn nb-admin" title="Mở Trung Tâm Quản Trị"><i data-ic="gear"></i><span class="hidden md:inline">Quản trị</span></button>
+                    <button id="auth-action-btn" class="nb-btn nb-login" title="Tài khoản / Đăng nhập"><i data-ic="user"></i><span class="hidden sm:inline">Đăng nhập</span></button>
+                    <button id="sound-toggle-btn" class="nb-btn nb-icon" title="Bật/Tắt âm thanh">🔊</button>
+                </div>
+
+                <!-- Tabs -->
+                <nav id="main-nav-tabs" class="nb-tabs no-scrollbar">
+                    <button class="nav-tab active" data-target="tab-dashboard"><i data-ic="grid"></i><span>Dashboard</span></button>
+                    <button class="nav-tab" data-target="tab-quiz"><i data-ic="pen"></i><span>Luyện Thi</span></button>
+                    <button class="nav-tab" data-target="tab-game"><i data-ic="gamepad"></i><span>Runner</span></button>
+                    <button class="nav-tab" data-target="tab-battle"><i data-ic="swords"></i><span>Đấu 1v1</span></button>
+                    <button class="nav-tab" data-target="tab-ctf"><i data-ic="flag"></i><span>CTF Lab</span></button>
+                    <button class="nav-tab" data-target="tab-vcs"><i data-ic="shield"></i><span>Thi VCS</span></button>
+                    <button class="nav-tab" data-target="tab-crypto"><i data-ic="lock"></i><span>Lý thuyết Mật mã</span></button>
+                    <button class="nav-tab" data-target="tab-bank"><i data-ic="layers"></i><span id="nav-bank-label">Ngân Hàng</span></button>
+                    <button class="nav-tab" data-target="tab-flashcard"><i data-ic="zap"></i><span>Flashcards</span></button>
                 </nav>
             </div>
         </header>
@@ -2277,7 +2239,7 @@ Mức độ: Thông hiểu</pre>
     <script src="js/quiz_data.js?v=20261127_v2"></script>
     <script src="js/google_cybersecurity_data.js?v=20261128_v1"></script>
     <script src="js/subjects_data.js?v=20261128_v3"></script>
-    <script src="js/auth.js?v=20261213_v6"></script>
+    <script src="js/auth.js?v=20261216_nav1"></script>
     <script src="js/admin.js?v=20261127_v2"></script>
     <script src="js/quiz.js?v=20261128_v3"></script>
     <script src="js/game.js?v=20261127_v2"></script>
@@ -2285,11 +2247,11 @@ Mức độ: Thông hiểu</pre>
     <script src="js/ctf.js?v=20261127_v2"></script>
     <script src="js/ctf_labs.js?v=20261213_v3"></script>
     <script src="js/dashboard.js?v=20261213_v3"></script>
-    <script src="js/vcs_icons.js?v=20261216_i1"></script>
+    <script src="js/vcs_icons.js?v=20261216_nav1"></script>
     <script src="js/vcs_exam.js?v=20261216_exp2"></script>
     <script src="js/vcs_practice.js?v=20261212_v1"></script>
     <script src="js/crypto_theory_data.js?v=20261215_p1"></script>
     <script src="js/crypto_theory.js?v=20261215_p1"></script>
-    <script src="js/app.js?v=20261127_v2"></script>
+    <script src="js/app.js?v=20261216_nav1"></script>
 </body>
 </html>

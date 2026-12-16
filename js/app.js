@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const count = window.subjectsManager.getQuestions(s.id).length;
             return `
                 <option value="${s.id}" ${s.id === activeId ? 'selected' : ''}>
-                    ${s.icon} ${s.shortName || s.name} (${count})
+                    ${s.shortName || s.name} (${count})
                 </option>
             `;
         }).join('');
