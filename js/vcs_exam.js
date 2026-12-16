@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_exp1';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_exp2';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -672,7 +672,7 @@
                <button class="btn-primary text-xs py-2 px-3" data-action="save-history">💾 ${state.savedToHistory ? 'Cập nhật lịch sử' : 'Lưu kết quả'}</button>`
             : '<button class="btn-primary text-xs py-2 px-3" data-action="submit">📤 Nộp bài</button>';
         root.innerHTML = `<div class="vcs-exam max-w-6xl mx-auto lg:grid lg:grid-cols-[272px_minmax(0,1fr)] lg:gap-5 lg:items-start">
-            <aside class="vcs-side glass-card !rounded-2xl p-3 lg:p-4 sticky z-30">
+            <aside class="vcs-side glass-card !rounded-2xl p-3 lg:p-4 lg:sticky z-30">
                 <div class="flex items-center gap-2">
                     <button class="btn-secondary text-xs py-1.5 px-2.5" data-action="home" title="Danh sách đề">←</button>
                     <div class="flex-1 min-w-0 text-[13px] font-bold text-slate-100 leading-snug line-clamp-2">${esc(exam.title)}</div>
@@ -698,7 +698,7 @@
             ${exam.theory && (state.mode === 'free' || state.submitted) ? `<details class="glass-card p-4 sm:p-5 mt-3 lg:mt-0 !rounded-2xl border border-sky-700/50 bg-sky-950/15">
                 <summary class="cursor-pointer text-sm sm:text-base font-extrabold text-sky-300">📚 Lý thuyết tổng hợp cả đề <span class="text-[11px] font-normal text-slate-400">— tóm tắt từ tài liệu chính thống (bấm để mở)</span></summary>
                 <div class="text-sm text-slate-200 leading-relaxed mt-3 vcs-theory">${md(exam.theory)}</div></details>` : ''}
-            <div class="glass-card p-4 sm:p-6 mt-3 space-y-4">
+            <div class="glass-card px-3 py-4 sm:p-6 mt-3 space-y-5 sm:space-y-4">
                 <div><h2 class="text-base sm:text-lg font-extrabold text-slate-100">${esc(part.title)}</h2>
                 <div class="text-xs text-slate-400">🎯 ${esc(part.goal)} · Gợi ý ${part.suggestMin} phút · ${part.points} điểm
                 ${window.vcsPractice && (state.mode === 'free' || state.submitted) ? ` · <a href="#" class="text-cyan-300 underline" data-action="p-part" data-part="${part.id}">📖 Ôn lý thuyết & luyện phần này</a>` : ''}</div></div>
@@ -765,6 +765,36 @@
     const mcqVerdict = (it, a) => `<div class="mt-2.5 text-xs font-semibold ${a === it.answer ? 'text-emerald-300' : 'text-rose-300'}">${a === it.answer ? '✔ Chính xác!' : '✘ Chưa đúng — đáp án đúng được tô xanh ở trên. Đọc kỹ giải thích từng phương án bên dưới.'}</div>`;
 
     // Lời giải có cấu trúc rõ ràng: (1) Đáp án đúng + cơ chế, (2) Phân tích từng phương án sai theo đúng thứ tự hiển thị, (3) Thuật ngữ.
+    function splitExplainLines(src) {
+        return String(src || '').split('\n').map((line) => {
+            const t = line.trim();
+            if (!t || t.length < 85 || /^(```|\||::|>|#|- |\d+\. )/.test(t)) return line;
+            const out = [];
+            let buf = '', inCode = false, paren = 0;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (ch === '`') inCode = !inCode;
+                else if (!inCode) {
+                    if (ch === '(') paren++;
+                    else if (ch === ')' && paren > 0) paren--;
+                }
+                buf += ch;
+                if (!inCode && paren === 0 && ch === '.' && line[i + 1] === ' ') {
+                    const next = line[i + 2] || '';
+                    const isStart = /[A-ZÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚĂĐĨŨƠƯẠ-Ỹ`*]/.test(next);
+                    const abbr = /(?:^|[\s(])(?:v\.d|vd|e\.g|i\.e|etc|tp|st|no|vs|[a-zA-Z0-9])$/i.test(buf.slice(0, -1));
+                    if (isStart && !abbr && buf.trim().length >= 25 && line.length - i > 20) {
+                        out.push(buf.trim());
+                        buf = '';
+                        i++; // bỏ qua dấu cách sau dấu chấm
+                    }
+                }
+            }
+            if (buf.trim()) out.push(buf.trim());
+            return out.join('\n\n');
+        }).join('\n');
+    }
+
     function renderMcqExplain(it, order, a) {
         const letterOf = {};
         order.forEach((oi, k) => { letterOf[oi] = LETTERS[k]; });
@@ -783,7 +813,7 @@
                 <span class="vcs-exp-badge-ok">✅ Đáp án đúng: ${letterOf[it.answer]}</span>
                 <span class="font-semibold text-emerald-100">${inlineMd(plain(it.options[it.answer]))}</span>
             </div>
-            <div class="vcs-exp-core">${md(fix(coreText))}</div>
+            <div class="vcs-exp-core">${md(splitExplainLines(fix(coreText)))}</div>
         </div>`;
 
         let wrongHtml = '';
@@ -797,27 +827,27 @@
                         <span class="vcs-exp-opt-txt">${inlineMd(plain(it.options[oi]))}</span>
                         ${picked ? '<span class="vcs-exp-picked-tag">Bạn đã chọn</span>' : ''}
                     </div>
-                    <div class="vcs-exp-opt-why">${inlineMd(whyText)}</div>
+                    <div class="vcs-exp-opt-why">${md(splitExplainLines(whyText))}</div>
                 </div>`;
             }).join('');
             wrongHtml = `<div class="vcs-exp-wrong-wrap">
                 <div class="vcs-exp-subh">🔍 Phân tích các phương án còn lại:</div>
-                <div class="space-y-1.5">${wrongCards}</div>
+                <div class="space-y-2">${wrongCards}</div>
             </div>`;
         } else if (legacyWrongText) {
             wrongHtml = `<div class="vcs-exp-wrong-wrap">
                 <div class="vcs-exp-subh">🔍 Vì sao các phương án khác sai:</div>
-                <div class="text-[12.5px] text-slate-300 leading-relaxed">${md(fix(legacyWrongText))}</div>
+                <div class="text-[12.5px] text-slate-300 leading-relaxed">${md(splitExplainLines(fix(legacyWrongText)))}</div>
             </div>`;
         }
 
         const glHtml = gl.length
-            ? `<div class="vcs-exp-gl">${md('📖 ' + gl.join('\n\n📖'))}</div>`
+            ? `<div class="vcs-exp-gl">${md('📖 ' + gl.map((g) => splitExplainLines(g)).join('\n\n📖 '))}</div>`
             : '';
 
-        return `<details class="vcs-exp-box mt-3" open>
+        return `<details class="vcs-exp-box mt-3.5" open>
             <summary class="vcs-exp-sum">💡 Giải thích chi tiết</summary>
-            <div class="vcs-exp-body space-y-3">${correctHtml}${wrongHtml}${glHtml}</div>
+            <div class="vcs-exp-body space-y-3.5">${correctHtml}${wrongHtml}${glHtml}</div>
         </details>`;
     }
 
@@ -840,7 +870,7 @@
                 let cls = 'border-slate-700 hover:border-cyan-600/60';
                 if (reveal) cls = oi === it.answer ? 'border-emerald-500/80 bg-emerald-950/30' : a === oi ? 'border-rose-500/80 bg-rose-950/30' : 'border-slate-800 opacity-70';
                 else if (a === oi) cls = 'border-cyan-500 bg-cyan-950/30';
-                return `<label class="vcs-opt flex items-start gap-2.5 px-3 py-2.5 rounded-xl border ${cls} ${reveal ? 'cursor-default' : 'cursor-pointer'} text-sm text-slate-200">
+                return `<label class="vcs-opt flex items-start gap-3 px-3.5 py-3 sm:px-3 sm:py-2.5 rounded-xl border ${cls} ${reveal ? 'cursor-default' : 'cursor-pointer'} text-sm text-slate-200">
                     <input type="radio" name="vcs-${it.id}" class="mt-1" data-action="mcq" data-item="${it.id}" data-opt="${oi}" ${a === oi ? 'checked' : ''} ${reveal ? 'disabled' : ''}>
                     <span><b class="text-cyan-300 mr-1">${LETTERS[k]}.</b>${inlineMd(it.options[oi])}</span></label>`;
             }).join('')}</div>${liveFree ? mcqVerdict(it, a) : ''}${reveal ? renderMcqExplain(it, order, a) : ''}`;
@@ -883,8 +913,8 @@
                 </div>
                 ${state.submitted ? modelBox('📘 Lời giải tham khảo & kết quả kỳ vọng', it.model, false) + renderRubric(it) : ''}`;
         }
-        return `<div class="rounded-2xl border border-slate-800 bg-slate-900/40 p-3 sm:p-4" id="vcs-item-${it.id}">
-            ${itemHead(it)}<div class="text-sm text-slate-200 leading-relaxed mb-2">${md(it.q)}</div>${body}</div>`;
+        return `<div class="rounded-2xl border border-slate-800 bg-slate-900/40 p-3.5 sm:p-4" id="vcs-item-${it.id}">
+            ${itemHead(it)}<div class="text-sm text-slate-200 leading-relaxed mb-3">${md(it.q)}</div>${body}</div>`;
     }
 
     // ---------------------------------------------------------------- timer

@@ -1675,16 +1675,35 @@ body.vcs-focus section.p-lesson.p-active, body.vcs-focus section.p-lesson:focus-
 .vcs-exp-box { border-radius: .85rem; border: 1px solid rgba(51, 65, 85, .85); background: rgba(15, 23, 42, .65); overflow: hidden; }
 .vcs-exp-sum { cursor: pointer; padding: .6rem .9rem; font-size: 12.5px; font-weight: 700; color: #34d399; background: rgba(6, 78, 59, .22); border-bottom: 1px solid rgba(51, 65, 85, .55); user-select: none; list-style: none; display: flex; align-items: center; gap: .4rem; }
 .vcs-exp-sum::-webkit-details-marker { display: none; }
-.vcs-exp-body { padding: .85rem .95rem; }
-.vcs-exp-correct { padding: .75rem .85rem; border-radius: .65rem; border: 1px solid rgba(16, 185, 129, .38); background: rgba(6, 78, 59, .2); }
-.vcs-exp-ans { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; font-size: 13px; line-height: 1.45; margin-bottom: .45rem; }
+.vcs-exp-body { padding: .9rem 1rem; }
+.vcs-exp-correct { padding: .8rem .9rem; border-radius: .65rem; border: 1px solid rgba(16, 185, 129, .38); background: rgba(6, 78, 59, .2); }
+.vcs-exp-ans { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; font-size: 13px; line-height: 1.5; margin-bottom: .55rem; }
 .vcs-exp-badge-ok { display: inline-flex; align-items: center; gap: .25rem; padding: .15rem .5rem; border-radius: .45rem; background: rgba(16, 185, 129, .2); border: 1px solid rgba(52, 211, 153, .45); color: #6ee7b7; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
-.vcs-exp-core { font-size: 13px; line-height: 1.6; color: #e2e8f0; }
-.vcs-exp-subh { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: .45rem; display: flex; align-items: center; gap: .35rem; }
-.vcs-exp-opt { padding: .6rem .75rem; border-radius: .6rem; border: 1px solid rgba(51, 65, 85, .75); background: rgba(2, 6, 23, .48); }
+.vcs-exp-core { font-size: 13px; line-height: 1.7; color: #e2e8f0; }
+.vcs-exp-core p { margin: 0; }
+.vcs-exp-core p + p { margin-top: .55rem; }
+.vcs-exp-subh { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: .5rem; display: flex; align-items: center; gap: .35rem; }
+.vcs-exp-opt { padding: .65rem .8rem; border-radius: .6rem; border: 1px solid rgba(51, 65, 85, .75); background: rgba(2, 6, 23, .48); }
 .vcs-exp-opt.picked { border-color: rgba(244, 63, 94, .6); background: rgba(136, 19, 55, .22); }
-.vcs-exp-opt-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; font-size: 12.5px; line-height: 1.45; color: #f1f5f9; font-weight: 600; }
+.vcs-exp-opt-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; font-size: 12.5px; line-height: 1.5; color: #f1f5f9; font-weight: 600; }
 .vcs-exp-opt-lbl { color: #fda4af; font-family: ui-monospace, monospace; font-weight: 700; }
 .vcs-exp-picked-tag { margin-left: auto; font-size: 10.5px; font-weight: 700; padding: .1rem .45rem; border-radius: 999px; background: rgba(244, 63, 94, .22); border: 1px solid rgba(251, 113, 133, .45); color: #fecdd3; white-space: nowrap; }
-.vcs-exp-opt-why { margin-top: .3rem; padding-left: .25rem; font-size: 12.5px; line-height: 1.55; color: #cbd5e1; }
-.vcs-exp-gl { padding: .7rem .85rem; border-radius: .65rem; border: 1px solid rgba(56, 189, 248, .32); background: rgba(8, 47, 73, .25); font-size: 12.5px; line-height: 1.55; color: #bae6fd; }
+.vcs-exp-opt-why { margin-top: .35rem; padding-left: .25rem; font-size: 12.5px; line-height: 1.65; color: #cbd5e1; }
+.vcs-exp-opt-why p { margin: 0; }
+.vcs-exp-opt-why p + p { margin-top: .35rem; }
+.vcs-exp-gl { padding: .75rem .9rem; border-radius: .65rem; border: 1px solid rgba(56, 189, 248, .32); background: rgba(8, 47, 73, .25); font-size: 12.5px; line-height: 1.65; color: #bae6fd; }
+.vcs-exp-gl p { margin: 0; }
+.vcs-exp-gl p + p { margin-top: .45rem; }
+
+@media (max-width: 639px) {
+  .vcs-ptabs { gap: .5rem; }
+  .vcs-ptab { padding: .5rem .75rem .65rem; }
+  .vcs-opt { line-height: 1.55; }
+  .vcs-exp-sum { padding: .65rem .8rem; font-size: 13px; }
+  .vcs-exp-body { padding: .75rem .7rem; }
+  .vcs-exp-correct { padding: .75rem .75rem; }
+  .vcs-exp-core { font-size: 13.5px; line-height: 1.72; }
+  .vcs-exp-opt { padding: .65rem .7rem; }
+  .vcs-exp-opt-why { font-size: 13px; line-height: 1.68; padding-left: 0; }
+  .vcs-exp-gl { padding: .7rem .75rem; font-size: 13px; line-height: 1.68; }
+}
