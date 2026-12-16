@@ -7,7 +7,7 @@
   var ACT_KEY = 'netlab_activity_v2';        // { 'YYYY-MM-DD': số-phút-hoạt-động } (v2: có điều tiết)
   var LAST_KEY = 'netlab_activity_last';     // mốc thời gian ping gần nhất (điều tiết 1 lần/phút)
   var LABS_KEY = 'netlab_labs_solved';       // bộ nhớ đệm số lab Docker đã giải
-  var AGENT = 'http://127.0.0.1:7000';
+  var AGENT_URLS = ['http://127.0.0.1:7070', 'http://127.0.0.1:7000'];
   var THROTTLE = 60 * 1000;                  // tối đa +1 mỗi 60 giây
   var DAY_CAP = 300;                         // chặn số ngày phình bất thường
 
@@ -104,12 +104,21 @@
   }
 
   function refreshLabsFromAgent() {
-    return fetch(AGENT + '/status').then(function (r) { return r.json(); }).then(function (s) {
-      var done = 0, total = 0;
-      (s.labs || []).forEach(function (l) { total += (l.flags || 0); done += (l.solved || []).length; });
-      writeJSON(LABS_KEY, { done: done, total: total || 10 });
-      return true;
-    }).catch(function () { return false; });
+    var i = 0;
+    function next() {
+      if (i >= AGENT_URLS.length) return Promise.resolve(false);
+      return fetch(AGENT_URLS[i++] + '/status').then(function (r) {
+        if (!r.ok) throw new Error('status ' + r.status);
+        return r.json();
+      }).then(function (s) {
+        if (!s || s.agent !== 1) throw new Error('not netlab-agent');
+        var done = 0, total = 0;
+        (s.labs || []).forEach(function (l) { total += (l.flags || 0); done += (l.solved || []).length; });
+        writeJSON(LABS_KEY, { done: done, total: total || 10 });
+        return true;
+      }).catch(next);
+    }
+    return next();
   }
 
   // ---- render ------------------------------------------------------------

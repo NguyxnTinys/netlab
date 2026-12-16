@@ -4,7 +4,8 @@
  */
 (function () {
   'use strict';
-  var AGENT = 'http://127.0.0.1:7000';
+  var AGENT_URLS = ['http://127.0.0.1:7070', 'http://127.0.0.1:7000'];
+  var AGENT = AGENT_URLS[0];
   var REPO = 'labs'; // thư mục chứa ./lab trong repo
 
   // ---- helpers -----------------------------------------------------------
@@ -177,8 +178,25 @@
 
   function labMeta(id) { for (var i = 0; i < LABS.length; i++) if (LABS[i].id === id) return LABS[i]; return null; }
 
+  function probeAgent(urls, path) {
+    var i = 0;
+    function next() {
+      if (i >= urls.length) return Promise.reject(new Error('no agent'));
+      var u = urls[i++];
+      return fetch(u + path).then(function (r) {
+        if (!r.ok) throw new Error('status ' + r.status);
+        return r.json();
+      }).then(function (s) {
+        if (!s || s.agent !== 1) throw new Error('not netlab-agent');
+        AGENT = u;
+        return s;
+      }).catch(next);
+    }
+    return next();
+  }
+
   function refreshStatus() {
-    return j('GET', '/status?email=' + encodeURIComponent(email())).then(function (s) {
+    return probeAgent(AGENT_URLS, '/status?email=' + encodeURIComponent(email())).then(function (s) {
       state.agent = true; state.labs = {};
       state.openMode = !!s.open;
       state.authed = s.open || !!s.authorized;
