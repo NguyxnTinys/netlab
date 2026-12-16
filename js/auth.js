@@ -74,548 +74,234 @@ window.formatExplanation = function (str) {
     return window.formatQuestionText(str);
 };
 
-// 2. Cryptographic Helper Functions using Web Crypto API
-async function sha256Hex(text) {
-    const encoder = new TextEncoder();
-    const data = encoder.encode(text);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-}
+// 2. Auth Manager — Firebase Auth + Firestore (js/cloud.js). Tài khoản & phân quyền nằm trên server;
+//    tiến độ học đồng bộ theo tài khoản (users/{uid}/progress). Không còn mật khẩu/tài khoản cứng trong code.
+const ALL_SUBJECTS = ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo'];
 
-function generateSecureSalt() {
-    const array = new Uint8Array(16);
-    crypto.getRandomValues(array);
-    return Array.from(array, b => b.toString(16).padStart(2, '0')).join('');
-}
-
-function getAppSecretSeed() {
-    const KEY = 'netlab_secret_salt_v4';
-    let seed = localStorage.getItem(KEY);
-    if (!seed) {
-        seed = generateSecureSalt() + '_' + Date.now();
-        localStorage.setItem(KEY, seed);
-    }
-    return seed;
-}
-
-async function hashUserPassword(password, salt) {
-    return await sha256Hex(`NETLAB_SALT:${salt}::PWD:${password}::APP:${getAppSecretSeed()}`);
-}
-
-async function computeSessionToken(username, role, passwordHash) {
-    return await sha256Hex(`NETLAB_SESSION_TOKEN:${username}:${role}:${passwordHash}:${getAppSecretSeed()}`);
-}
-
-// 3. Auth Manager Class
 class AuthManager {
     constructor() {
-        this.STORAGE_KEY_USERS = 'netlab_users_v4';
-        this.STORAGE_KEY_CURRENT = 'netlab_current_user_v4';
+        this.STORAGE_KEY_CURRENT = 'netlab_current_user_v5';   // chỉ cache hiển thị, quyền thật do server quyết định
         this.STORAGE_KEY_HISTORY = 'netlab_exam_history_v4';
 
         this.currentUser = null;
         this.users = [];
         this.authListeners = [];
-
-        // Rate limiting shield
-        this.failedAttempts = 0;
-        this.lockoutUntil = 0;
+        this._unsubProfile = null;
+        this._unsubUsers = null;
+        this._fbUser = null;
 
         this.init();
     }
 
-    async init() {
-        // Clean up any legacy plaintext storage from previous versions for security
+    init() {
+        // Dọn dữ liệu tài khoản cục bộ kiểu cũ (mật khẩu băm lưu trong trình duyệt).
+        ['netlab_users_v4', 'netlab_current_user_v4', 'netlab_secret_salt_v4', 'netlab_users_v3', 'netlab_current_user_v3',
+            'netlab_users_v2', 'netlab_current_user_v2', 'netlab_users', 'netlab_current_user'].forEach((k) => {
+            try { localStorage.removeItem(k); } catch (e) { /* ignore */ }
+        });
+
+        // Hiển thị nhanh từ cache trong lúc chờ Firebase khôi phục phiên.
         try {
-            localStorage.removeItem('netlab_users_v3');
-            localStorage.removeItem('netlab_current_user_v3');
-            localStorage.removeItem('netlab_users_v2');
-            localStorage.removeItem('netlab_current_user_v2');
-            localStorage.removeItem('netlab_users');
-            localStorage.removeItem('netlab_current_user');
-        } catch (e) {
-            // Ignore storage cleanup errors
-        }
+            const c = JSON.parse(localStorage.getItem(this.STORAGE_KEY_CURRENT) || 'null');
+            if (c && c.uid) this.currentUser = c;
+        } catch (e) { this.currentUser = null; }
 
-        // 1. Load users list or seed Master Admin: nvt5405@ / nvt5405@123
-        const savedUsers = localStorage.getItem(this.STORAGE_KEY_USERS);
-        if (savedUsers) {
-            try {
-                this.users = JSON.parse(savedUsers);
-            } catch (e) {
-                this.users = [];
-            }
-        } else {
-            this.users = [];
-        }
+        this.syncState = '';
+        window.addEventListener('netlab-sync', (e) => {
+            this.syncState = e.detail;
+            const el = document.getElementById('profile-username');
+            if (el && this.profileModal && !this.profileModal.classList.contains('hidden')) el.textContent = this.syncText();
+        });
 
-        // Ensure default Master Admin nvt5405@ exists with full permissions
-        await this.ensureMasterAdmin();
-
-        // 2. Validate active session with anti-tampering token verification
-        const savedCurrent = localStorage.getItem(this.STORAGE_KEY_CURRENT);
-        if (savedCurrent) {
-            try {
-                const sessionObj = JSON.parse(savedCurrent);
-                const isValid = await this.validateSession(sessionObj);
-                if (isValid) {
-                    // Refresh user permissions from latest users array
-                    const freshUser = this.users.find(u => u.username.toLowerCase() === sessionObj.username.toLowerCase());
-                    this.currentUser = {
-                        ...sessionObj,
-                        allowedSections: freshUser.allowedSections || [],
-                        allowedSubjects: freshUser.allowedSubjects || [],
-                        isApproved: freshUser.isApproved
-                    };
-                } else {
-                    this.currentUser = null;
-                    localStorage.removeItem(this.STORAGE_KEY_CURRENT);
-                }
-            } catch (e) {
-                this.currentUser = null;
-            }
-        } else {
-            this.currentUser = null;
-        }
-
-        // 3. Bind UI elements and event listeners
         this.bindUI();
         this.updateHeaderUI();
         this.applyPermissionsToUI(this.currentUser);
+
+        const hook = () => window.netlabCloud.onAuth((u) => this._onFirebaseUser(u));
+        if (window.netlabCloudReady) hook(); else window.addEventListener('netlab-cloud-ready', hook, { once: true });
     }
 
-    async ensureMasterAdmin() {
-        let changed = false;
-
-        // 1. Master Admin: nvt5405@ / nvt5405@123
-        let nvtAdmin = this.users.find(u => u.username.toLowerCase() === 'nvt5405@');
-        if (!nvtAdmin) {
-            const salt = generateSecureSalt();
-            const passwordHash = await hashUserPassword('nvt5405@123', salt);
-            nvtAdmin = {
-                username: 'nvt5405@',
-                name: 'Quản Trị Viên (nvt5405@)',
-                role: 'admin',
-                avatar: '👑',
-                email: 'nvt5405@gmail.com',
-                salt: salt,
-                passwordHash: passwordHash,
-                joinedAt: '2026-01-01',
-                isApproved: true,
-                allowedSections: ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'],
-                allowedSubjects: ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo']
-            };
-            this.users.unshift(nvtAdmin);
-            changed = true;
-        } else {
-            const testHash = await hashUserPassword('nvt5405@123', nvtAdmin.salt);
-            if (testHash !== nvtAdmin.passwordHash || nvtAdmin.role !== 'admin' || !nvtAdmin.isApproved || !(nvtAdmin.allowedSubjects || []).includes('gcyber') || nvtAdmin.email !== 'nvt5405@gmail.com') {
-                const salt = generateSecureSalt();
-                nvtAdmin.salt = salt;
-                nvtAdmin.passwordHash = await hashUserPassword('nvt5405@123', salt);
-                nvtAdmin.role = 'admin';
-                nvtAdmin.email = 'nvt5405@gmail.com';
-                nvtAdmin.isApproved = true;
-                nvtAdmin.allowedSections = ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'];
-                nvtAdmin.allowedSubjects = ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo'];
-                changed = true;
-            }
-        }
-
-        // 2. Admin: admin / 123
-        let adminUser = this.users.find(u => u.username.toLowerCase() === 'admin');
-        if (!adminUser) {
-            const salt = generateSecureSalt();
-            const passwordHash = await hashUserPassword('123', salt);
-            adminUser = {
-                username: 'admin',
-                name: 'Quản Trị Viên (admin)',
-                role: 'admin',
-                avatar: '👑',
-                email: 'admin@netlab.vn',
-                salt: salt,
-                passwordHash: passwordHash,
-                joinedAt: '2026-01-01',
-                isApproved: true,
-                allowedSections: ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'],
-                allowedSubjects: ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo']
-            };
-            this.users.push(adminUser);
-            changed = true;
-        } else {
-            const testHash = await hashUserPassword('123', adminUser.salt);
-            if (testHash !== adminUser.passwordHash || adminUser.role !== 'admin' || !adminUser.isApproved || !(adminUser.allowedSubjects || []).includes('gcyber')) {
-                const salt = generateSecureSalt();
-                adminUser.salt = salt;
-                adminUser.passwordHash = await hashUserPassword('123', salt);
-                adminUser.role = 'admin';
-                adminUser.isApproved = true;
-                adminUser.allowedSections = ['tab-quiz', 'tab-game', 'tab-battle', 'tab-ctf', 'tab-vcs', 'tab-bank', 'tab-flashcard'];
-                adminUser.allowedSubjects = ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo'];
-                changed = true;
-            }
-        }
-
-        if (changed) {
-            this.saveUsers();
-        }
-    }
-
-    saveUsers() {
-        localStorage.setItem(this.STORAGE_KEY_USERS, JSON.stringify(this.users));
-    }
-
-    getAllUsers() {
-        return this.users;
-    }
-
-    async validateSession(sessionObj) {
-        if (!sessionObj || !sessionObj.username || !sessionObj.role || !sessionObj.token) {
-            return false;
-        }
-
-        const user = this.users.find(u => u.username.toLowerCase() === sessionObj.username.toLowerCase());
-        if (!user) return false;
-
-        if (user.role !== sessionObj.role) return false;
-
-        const expectedToken = await computeSessionToken(user.username, user.role, user.passwordHash);
-        return expectedToken === sessionObj.token;
-    }
-
-    getCurrentUser() {
-        return this.currentUser;
-    }
-
-    isLoggedIn() {
-        return this.currentUser !== null;
-    }
-
-    isAdmin() {
-        return this.currentUser !== null && this.currentUser.role === 'admin';
-    }
-
-    isRateLimited() {
-        if (Date.now() < this.lockoutUntil) {
-            const secLeft = Math.ceil((this.lockoutUntil - Date.now()) / 1000);
-            return { limited: true, secLeft: secLeft };
-        }
-        return { limited: false, secLeft: 0 };
-    }
-
-    /**
-     * Secure Login Method with SHA-256 + Salt & Rate Limiting Shield
-     * Supports typing nvt5405@ or nvt5405 for Master Admin
-     */
-    async login(usernameOrEmail, password) {
-        const rateCheck = this.isRateLimited();
-        if (rateCheck.limited) {
-            return {
-                success: false,
-                message: `Tài khoản tạm khóa do thử sai quá 5 lần! Vui lòng thử lại sau ${rateCheck.secLeft} giây.`
-            };
-        }
-
-        let trimmed = (usernameOrEmail || '').trim().toLowerCase();
-        if (!trimmed || !password) {
-            return { success: false, message: 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu!' };
-        }
-
-        // Support both "nvt5405" and "nvt5405@"
-        if (trimmed === 'nvt5405') {
-            trimmed = 'nvt5405@';
-        }
-
-        // Find candidate user
-        const candidate = this.users.find(u => 
-            u.username.toLowerCase() === trimmed || 
-            (u.email && u.email.toLowerCase() === trimmed)
-        );
-
-        if (!candidate) {
-            this.failedAttempts++;
-            if (this.failedAttempts >= 5) {
-                this.lockoutUntil = Date.now() + 30000;
-                return {
-                    success: false,
-                    message: 'Bạn đã nhập sai 5 lần! Hệ thống tạm khóa đăng nhập trong 30 giây để bảo vệ.'
-                };
-            }
-            return { success: false, message: 'Sai tên đăng nhập hoặc mật khẩu!' };
-        }
-
-        // Compute hash of input password with user's specific cryptographic salt
-        const inputHash = await hashUserPassword(password, candidate.salt);
-        if (inputHash !== candidate.passwordHash) {
-            this.failedAttempts++;
-            if (this.failedAttempts >= 5) {
-                this.lockoutUntil = Date.now() + 30000;
-                return {
-                    success: false,
-                    message: 'Bạn đã nhập sai 5 lần! Hệ thống tạm khóa đăng nhập trong 30 giây để bảo vệ.'
-                };
-            }
-            const remaining = 5 - this.failedAttempts;
-            return { success: false, message: `Sai tên đăng nhập hoặc mật khẩu! (Còn ${remaining} lần thử)` };
-        }
-
-        // Login successful: reset rate limit counter
-        this.failedAttempts = 0;
-
-        // Generate tamper-proof session token
-        const token = await computeSessionToken(candidate.username, candidate.role, candidate.passwordHash);
-
-        this.currentUser = {
-            username: candidate.username,
-            name: candidate.name,
-            role: candidate.role,
-            avatar: candidate.avatar || (candidate.role === 'admin' ? '👑' : '🎓'),
-            email: candidate.email || '',
-            joinedAt: candidate.joinedAt,
-            isApproved: candidate.isApproved,
-            allowedSections: candidate.allowedSections || [],
-            allowedSubjects: candidate.allowedSubjects || [],
-            token: token
+    _toCurrent(u, d) {
+        const master = window.netlabCloud && window.netlabCloud.isMasterUser(u);
+        const email = (u.email || '').toLowerCase();
+        return {
+            uid: u.uid,
+            username: email || u.uid,
+            name: (d && d.name) || u.displayName || email.split('@')[0] || 'Học viên',
+            role: master ? 'admin' : ((d && d.role) || 'student'),
+            avatar: (d && d.avatar) || '',
+            email: u.email || '',
+            emailVerified: !!u.emailVerified,
+            joinedAt: (d && d.joinedAt) || '',
+            isApproved: master || !!(d && d.isApproved),
+            allowedSections: (d && d.allowedSections) || [],
+            allowedSubjects: (d && d.allowedSubjects) || [],
         };
-
-        localStorage.setItem(this.STORAGE_KEY_CURRENT, JSON.stringify(this.currentUser));
-        this.notifyAuthChange();
-        return { success: true, user: this.currentUser };
     }
 
-    /**
-     * Public Registration for Students
-     * Default: isApproved = false, allowedSections = [], allowedSubjects = [] (ZERO PERMISSIONS)
-     */
-    async register(name, username, password, confirmPassword, email = '') {
+    _setCurrent(cu) {
+        this.currentUser = cu;
+        try {
+            if (cu) localStorage.setItem(this.STORAGE_KEY_CURRENT, JSON.stringify(cu));
+            else localStorage.removeItem(this.STORAGE_KEY_CURRENT);
+        } catch (e) { /* ignore */ }
+        this.notifyAuthChange();
+    }
+
+    async _onFirebaseUser(u) {
+        const cloud = window.netlabCloud;
+        if (this._unsubProfile) { this._unsubProfile(); this._unsubProfile = null; }
+        if (this._unsubUsers) { this._unsubUsers(); this._unsubUsers = null; }
+        this._fbUser = u;
+        if (!u) { this.users = []; this._setCurrent(null); return; }
+        try { await cloud.ensureProfile(u); } catch (e) { console.warn('[auth] ensureProfile', e.code || e); }
+        this._unsubProfile = cloud.watchProfile(u.uid, (d) => {
+            const cu = this._toCurrent(u, d);
+            this._setCurrent(cu);
+            if (cu.role === 'admin' && !this._unsubUsers) this._watchUsers();
+            if (cu.role !== 'admin' && this._unsubUsers) { this._unsubUsers(); this._unsubUsers = null; this.users = []; }
+        });
+        cloud.startSync(u.uid);
+    }
+
+    _watchUsers() {
+        this._unsubUsers = window.netlabCloud.watchUsers((list) => {
+            this.users = list.map((d) => ({
+                uid: d.uid,
+                username: (d.email || d.username || d.uid).toLowerCase(),
+                name: d.name || d.email || d.uid,
+                role: d.role || 'student',
+                avatar: d.avatar || '',
+                email: d.email || '',
+                joinedAt: d.joinedAt || '',
+                isApproved: !!d.isApproved,
+                allowedSections: d.allowedSections || [],
+                allowedSubjects: d.allowedSubjects || [],
+            }));
+            const ad = window.adminDashboard;
+            if (ad && typeof ad.renderUsers === 'function') { try { ad.renderUsers(); } catch (e) { /* admin UI chưa mở */ } }
+        });
+    }
+
+    saveUsers() { /* dữ liệu người dùng nằm trên Firestore — giữ hàm để tương thích admin.js */ }
+
+    getAllUsers() { return this.users; }
+
+    getCurrentUser() { return this.currentUser; }
+
+    isLoggedIn() { return this.currentUser !== null; }
+
+    isAdmin() { return this.currentUser !== null && this.currentUser.role === 'admin'; }
+
+    _cloud() {
+        if (!window.netlabCloud) throw { code: 'cloud/not-ready', message: 'Đang kết nối máy chủ, thử lại sau vài giây.' };
+        return window.netlabCloud;
+    }
+
+    async login(email, password) {
+        const e = (email || '').trim();
+        if (!e || !password) return { success: false, message: 'Vui lòng nhập email và mật khẩu!' };
+        if (!e.includes('@') || e.endsWith('@')) return { success: false, message: 'Hãy đăng nhập bằng email (tài khoản cũ dạng tên đăng nhập đã ngừng dùng — vui lòng đăng ký lại bằng email).' };
+        try {
+            await this._cloud().signIn(e, password);
+            return { success: true };
+        } catch (err) {
+            return { success: false, message: err.code === 'cloud/not-ready' ? err.message : window.netlabCloud.errVi(err) };
+        }
+    }
+
+    async loginGoogle() {
+        try {
+            await this._cloud().signInGoogle();
+            return { success: true };
+        } catch (err) {
+            return { success: false, message: err.code === 'cloud/not-ready' ? err.message : window.netlabCloud.errVi(err) };
+        }
+    }
+
+    async register(name, email, password, confirmPassword) {
         const cleanName = (name || '').trim();
-        let cleanUser = (username || '').trim().toLowerCase();
-        const cleanEmail = (email || '').trim().toLowerCase();
-
-        if (!cleanName || cleanName.length < 2) {
-            return { success: false, message: 'Họ tên tối thiểu 2 ký tự!' };
+        const cleanEmail = (email || '').trim();
+        if (cleanName.length < 2) return { success: false, message: 'Họ tên tối thiểu 2 ký tự!' };
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return { success: false, message: 'Email không hợp lệ!' };
+        if (!password || password.length < 6) return { success: false, message: 'Mật khẩu phải có tối thiểu 6 ký tự!' };
+        if (password !== confirmPassword) return { success: false, message: 'Xác nhận mật khẩu không khớp!' };
+        try {
+            await this._cloud().signUp(cleanName, cleanEmail, password);
+            return { success: true };
+        } catch (err) {
+            return { success: false, message: err.code === 'cloud/not-ready' ? err.message : window.netlabCloud.errVi(err) };
         }
-
-        const userRegex = /^[a-zA-Z0-9_@.-]{3,30}$/;
-        if (!userRegex.test(cleanUser)) {
-            return { success: false, message: 'Tên đăng nhập chỉ gồm 3-30 ký tự (chữ cái, số, @, _, -, .)' };
-        }
-
-        if (!password || password.length < 6) {
-            return { success: false, message: 'Mật khẩu phải có tối thiểu 6 ký tự!' };
-        }
-
-        if (password !== confirmPassword) {
-            return { success: false, message: 'Xác nhận mật khẩu không khớp!' };
-        }
-
-        if (this.users.some(u => u.username.toLowerCase() === cleanUser)) {
-            return { success: false, message: 'Tên đăng nhập đã có người sử dụng! Vui lòng chọn tên khác.' };
-        }
-
-        // Salt and hash
-        const salt = generateSecureSalt();
-        const passwordHash = await hashUserPassword(password, salt);
-
-        const newStudent = {
-            username: cleanUser,
-            name: cleanName,
-            role: 'student',
-            avatar: '🎓',
-            email: cleanEmail || `${cleanUser}@netlab.local`,
-            salt: salt,
-            passwordHash: passwordHash,
-            joinedAt: new Date().toISOString().split('T')[0],
-            isApproved: false,     // Mặc định KHÔNG QUYỀN
-            allowedSections: [],   // Mặc định TRỐNG: ẩn toàn bộ lab
-            allowedSubjects: []    // Mặc định TRỐNG: chờ admin cấp quyền
-        };
-
-        this.users.push(newStudent);
-        this.saveUsers();
-
-        // Auto login student
-        const token = await computeSessionToken(newStudent.username, newStudent.role, newStudent.passwordHash);
-        this.currentUser = {
-            username: newStudent.username,
-            name: newStudent.name,
-            role: newStudent.role,
-            avatar: newStudent.avatar,
-            email: newStudent.email,
-            joinedAt: newStudent.joinedAt,
-            isApproved: newStudent.isApproved,
-            allowedSections: newStudent.allowedSections,
-            allowedSubjects: newStudent.allowedSubjects,
-            token: token
-        };
-
-        localStorage.setItem(this.STORAGE_KEY_CURRENT, JSON.stringify(this.currentUser));
-        this.notifyAuthChange();
-        return { success: true, user: this.currentUser };
     }
 
-    logout() {
-        this.currentUser = null;
-        localStorage.removeItem(this.STORAGE_KEY_CURRENT);
-        this.notifyAuthChange();
+    async resetPassword(email) {
+        const e = (email || '').trim();
+        if (!e.includes('@')) return { success: false, message: 'Nhập email của bạn vào ô Email trước.' };
+        try { await this._cloud().resetPassword(e); return { success: true }; } catch (err) { return { success: false, message: window.netlabCloud.errVi(err) }; }
     }
 
-    /**
-     * Admin Permission Updates for Registered Users
-     */
+    async logout() {
+        try { if (window.netlabCloud) await window.netlabCloud.signOut(); } catch (e) { console.warn('[auth] signOut', e); }
+        this._setCurrent(null);
+        location.reload();   // tải lại để các module đọc lại tiến độ (đã xoá khỏi máy)
+    }
+
+    _findUser(username) {
+        const l = (username || '').toLowerCase();
+        return this.users.find((u) => u.username === l || u.uid === username || (u.email || '').toLowerCase() === l);
+    }
+
     updateUserPermissions(username, allowedSections, allowedSubjects, isApproved) {
-        const u = this.users.find(user => user.username.toLowerCase() === username.toLowerCase());
+        if (!this.isAdmin()) return { success: false, message: 'Chỉ quản trị viên được phân quyền!' };
+        const u = this._findUser(username);
         if (!u) return { success: false, message: 'Không tìm thấy người dùng!' };
-
         u.allowedSections = allowedSections || [];
         u.allowedSubjects = allowedSubjects || [];
         u.isApproved = !!isApproved;
-
-        this.saveUsers();
-
-        // If the updated user is currently logged in, sync session
-        if (this.currentUser && this.currentUser.username.toLowerCase() === username.toLowerCase()) {
-            this.currentUser.allowedSections = u.allowedSections;
-            this.currentUser.allowedSubjects = u.allowedSubjects;
-            this.currentUser.isApproved = u.isApproved;
-            localStorage.setItem(this.STORAGE_KEY_CURRENT, JSON.stringify(this.currentUser));
-            this.applyPermissionsToUI(this.currentUser);
-        }
-
+        window.netlabCloud.updateUser(u.uid, { allowedSections: u.allowedSections, allowedSubjects: u.allowedSubjects, isApproved: u.isApproved })
+            .catch((e) => alert('Lưu phân quyền thất bại: ' + (e.code || e.message)));
         return { success: true };
     }
 
     deleteUser(username) {
-        const lower = (username || '').toLowerCase();
-        if (lower === 'nvt5405@' || lower === 'admin') {
-            return { success: false, message: 'Không thể xóa tài khoản Quản trị viên mặc định!' };
+        if (!this.isAdmin()) return { success: false, message: 'Chỉ quản trị viên được xoá tài khoản!' };
+        const u = this._findUser(username);
+        if (!u) return { success: false, message: 'Không tìm thấy người dùng!' };
+        if (u.role === 'admin' || (u.email || '').toLowerCase() === window.netlabCloud.MASTER_EMAIL) {
+            return { success: false, message: 'Không thể xoá tài khoản Quản trị viên!' };
         }
-
-        const idx = this.users.findIndex(u => u.username.toLowerCase() === username.toLowerCase());
-        if (idx === -1) return { success: false, message: 'Không tìm thấy người dùng!' };
-
-        this.users.splice(idx, 1);
-        this.saveUsers();
-
-        // If deleted user is current user, logout
-        if (this.currentUser && this.currentUser.username.toLowerCase() === username.toLowerCase()) {
-            this.logout();
-        }
-
+        window.netlabCloud.deleteUserDoc(u.uid).catch((e) => alert('Xoá thất bại: ' + (e.code || e.message)));
+        this.users = this.users.filter((x) => x !== u);
         return { success: true };
     }
 
     /**
-     * RBAC Permission Enforcement
+     * RBAC Permission Enforcement (giao diện). Dữ liệu tài khoản/tiến độ được bảo vệ bởi firestore.rules.
      */
     can(permission) {
         if (this.isAdmin()) return true;
         if (!this.isLoggedIn()) return false;
-
         const user = this.currentUser;
         if (!user || !user.isApproved || !user.allowedSections) return false;
-
         switch (permission) {
-            case 'MANAGE_DATA':
-            case 'CRUD_QUESTIONS':
-            case 'CRUD_SUBJECTS':
-            case 'EXPORT_IMPORT':
+            case 'MANAGE_DATA': case 'CRUD_QUESTIONS': case 'CRUD_SUBJECTS': case 'EXPORT_IMPORT':
                 return this.isAdmin();
-
-            case 'QUIZ':
-            case 'TAKE_FULL_EXAM':
-            case 'CUSTOM_EXAM':
+            case 'QUIZ': case 'TAKE_FULL_EXAM': case 'CUSTOM_EXAM':
                 return user.allowedSections.includes('tab-quiz');
-
-            case 'RUNNER':
-            case 'PLAY_RUNNER_BASIC':
-            case 'PLAY_CYBER_GOD':
+            case 'RUNNER': case 'PLAY_RUNNER_BASIC': case 'PLAY_CYBER_GOD':
                 return user.allowedSections.includes('tab-game');
-
-            case 'BATTLE':
-            case 'RANKED_1V1':
+            case 'BATTLE': case 'RANKED_1V1':
                 return user.allowedSections.includes('tab-battle');
-
             case 'CTF':
                 return user.allowedSections.includes('tab-ctf');
-
-            case 'BANK':
-            case 'VIEW_BANK':
+            case 'BANK': case 'VIEW_BANK':
                 return user.allowedSections.includes('tab-bank');
-
-            case 'FLASHCARD':
-            case 'VIEW_FLASHCARD':
+            case 'FLASHCARD': case 'VIEW_FLASHCARD':
                 return user.allowedSections.includes('tab-flashcard');
-
             case 'SAVE_HISTORY':
                 return user.isApproved;
-
             default:
                 return false;
-        }
-    }
-
-    generateUserRequestCode(user) {
-        if (!user) return '';
-        try {
-            const data = {
-                u: user.username,
-                n: user.name,
-                e: user.email || '',
-                t: Date.now()
-            };
-            return 'NETLAB-REQ-' + btoa(encodeURIComponent(JSON.stringify(data)));
-        } catch (e) {
-            return 'NETLAB-REQ-' + btoa(user.username);
-        }
-    }
-
-    activateUserWithKey(keyStr) {
-        if (!keyStr || !this.currentUser) {
-            return { success: false, message: 'Vui lòng nhập mã mở khóa hợp lệ!' };
-        }
-        const cleanKey = keyStr.trim();
-        if (!cleanKey.startsWith('NETLAB-ACT-')) {
-            return { success: false, message: 'Mã không đúng định dạng NETLAB-ACT-...!' };
-        }
-
-        try {
-            const rawB64 = cleanKey.replace('NETLAB-ACT-', '');
-            const jsonStr = decodeURIComponent(atob(rawB64));
-            const payload = JSON.parse(jsonStr);
-
-            if (!payload || !payload.u || !payload.secs) {
-                return { success: false, message: 'Mã mở khóa không hợp lệ hoặc bị lỗi cấu trúc!' };
-            }
-
-            if (payload.u.toLowerCase() !== this.currentUser.username.toLowerCase()) {
-                return { 
-                    success: false, 
-                    message: `Mã này được cấp riêng cho học viên @${payload.u}, không khớp với tài khoản hiện tại @${this.currentUser.username}!` 
-                };
-            }
-
-            // Apply approved permissions
-            this.currentUser.allowedSections = payload.secs || [];
-            this.currentUser.allowedSubjects = payload.subs || ['mmt', 'anm', 'gcyber', 'toan9', 'toan', 'hdo'];
-            this.currentUser.isApproved = true;
-
-            // Sync with registered users database
-            const userInDb = this.users.find(u => u.username.toLowerCase() === this.currentUser.username.toLowerCase());
-            if (userInDb) {
-                userInDb.allowedSections = this.currentUser.allowedSections;
-                userInDb.allowedSubjects = this.currentUser.allowedSubjects;
-                userInDb.isApproved = true;
-                this.saveUsers();
-            }
-
-            localStorage.setItem(this.STORAGE_KEY_CURRENT, JSON.stringify(this.currentUser));
-            this.notifyAuthChange();
-
-            return { success: true, count: payload.secs.length };
-        } catch (err) {
-            return { success: false, message: 'Mã mở khóa bị lỗi hoặc không thể giải mã!' };
         }
     }
 
@@ -675,10 +361,6 @@ class AuthManager {
                 const nameEl = document.getElementById('pending-user-name');
                 if (nameEl) nameEl.textContent = user.name || user.username;
 
-                const reqCodeEl = document.getElementById('pending-request-code');
-                if (reqCodeEl) {
-                    reqCodeEl.value = this.generateUserRequestCode(user);
-                }
             }
             return;
         }
@@ -816,7 +498,7 @@ class AuthManager {
                 if (this.isAdmin()) {
                     this.openAdminModal();
                 } else {
-                    this.showPermissionGate('Yêu Cầu Quyền Quản Trị', 'Bạn phải đăng nhập bằng tài khoản Quản trị viên (admin hoặc nvt5405@) để truy cập chức năng này!');
+                    this.showPermissionGate('Yêu Cầu Quyền Quản Trị', 'Bạn phải đăng nhập bằng tài khoản Quản trị viên để truy cập chức năng này!');
                 }
             });
         }
@@ -835,6 +517,7 @@ class AuthManager {
                 e.preventDefault();
                 const u = document.getElementById('login-username').value;
                 const p = document.getElementById('login-password').value;
+                this.clearAuthError();
                 
                 const submitBtn = document.getElementById('login-submit-btn');
                 if (submitBtn) {
@@ -865,10 +548,10 @@ class AuthManager {
             this.registerForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const name = document.getElementById('reg-name').value;
-                const u = document.getElementById('reg-username').value;
                 const p = document.getElementById('reg-password').value;
                 const pConf = document.getElementById('reg-password-confirm') ? document.getElementById('reg-password-confirm').value : p;
                 const email = document.getElementById('reg-email') ? document.getElementById('reg-email').value : '';
+                this.clearAuthError();
 
                 const submitBtn = document.getElementById('register-submit-btn');
                 if (submitBtn) {
@@ -877,7 +560,7 @@ class AuthManager {
                 }
 
                 try {
-                    const res = await this.register(name, u, p, pConf, email);
+                    const res = await this.register(name, email, p, pConf);
                     if (res.success) {
                         this.closeAuthModal();
                         if (window.soundManager) window.soundManager.playCorrect();
@@ -913,43 +596,29 @@ class AuthManager {
             });
         }
 
-        // Copy request code button
-        const copyReqBtn = document.getElementById('pending-copy-code-btn');
-        const reqCodeInput = document.getElementById('pending-request-code');
-        if (copyReqBtn && reqCodeInput) {
-            copyReqBtn.addEventListener('click', () => {
-                if (reqCodeInput.value) {
-                    navigator.clipboard.writeText(reqCodeInput.value);
-                    copyReqBtn.textContent = '✓ Đã Chép';
-                    setTimeout(() => { copyReqBtn.textContent = '📋 Sao Chép'; }, 2000);
-                    if (window.soundManager) window.soundManager.playCorrect();
-                }
+        // Đăng nhập Google
+        const gBtn = document.getElementById('auth-google-btn');
+        if (gBtn) {
+            gBtn.addEventListener('click', async () => {
+                this.clearAuthError();
+                gBtn.disabled = true;
+                try {
+                    const res = await this.loginGoogle();
+                    if (res.success) { this.closeAuthModal(); if (window.soundManager) window.soundManager.playCorrect(); }
+                    else this.showAuthError(res.message);
+                } finally { gBtn.disabled = false; }
             });
         }
 
-        // Activate with key button
-        const activateBtn = document.getElementById('pending-activate-btn');
-        const actInput = document.getElementById('pending-activation-input');
-        const actMsg = document.getElementById('pending-activation-msg');
-        if (activateBtn && actInput) {
-            activateBtn.addEventListener('click', () => {
-                const key = actInput.value.trim();
-                const res = this.activateUserWithKey(key);
+        // Quên mật khẩu
+        const forgot = document.getElementById('auth-forgot-btn');
+        if (forgot) {
+            forgot.addEventListener('click', async () => {
+                this.clearAuthError();
+                const res = await this.resetPassword(document.getElementById('login-username').value);
                 if (res.success) {
-                    if (actMsg) {
-                        actMsg.textContent = `🎉 Kích hoạt thành công ${res.count} Lab! Đang mở khóa giao diện...`;
-                        actMsg.className = 'text-[11px] font-bold text-center p-2 rounded-lg bg-emerald-950/80 text-emerald-300 border border-emerald-800';
-                        actMsg.classList.remove('hidden');
-                    }
-                    if (window.soundManager) window.soundManager.playCorrect();
-                } else {
-                    if (actMsg) {
-                        actMsg.textContent = '❌ ' + (res.message || 'Mã kích hoạt không hợp lệ!');
-                        actMsg.className = 'text-[11px] font-bold text-center p-2 rounded-lg bg-rose-950/80 text-rose-300 border border-rose-800';
-                        actMsg.classList.remove('hidden');
-                    }
-                    if (window.soundManager) window.soundManager.playWrong();
-                }
+                    if (this.authSuccessMsg) { this.authSuccessMsg.textContent = 'Đã gửi email đặt lại mật khẩu — kiểm tra hộp thư (cả mục Spam).'; this.authSuccessMsg.classList.remove('hidden'); }
+                } else this.showAuthError(res.message);
             });
         }
 
@@ -1055,6 +724,11 @@ class AuthManager {
         }
     }
 
+    syncText() {
+        const m = { syncing: 'Đang đồng bộ tiến độ…', saving: 'Đang lưu lên tài khoản…', saved: 'Tiến độ đã đồng bộ theo tài khoản', error: 'Chưa đồng bộ được (mất mạng?) — sẽ thử lại' };
+        return '☁ ' + (m[this.syncState] || 'Tiến độ đồng bộ theo tài khoản');
+    }
+
     openProfileModal() {
         if (!this.profileModal || !this.currentUser) return;
         
@@ -1066,9 +740,9 @@ class AuthManager {
         const joinedEl = document.getElementById('profile-joined');
         const historyList = document.getElementById('profile-history-list');
 
-        if (avatarEl) avatarEl.textContent = this.currentUser.avatar || '🎓';
+        if (avatarEl) avatarEl.textContent = (this.currentUser.name || '?').trim().charAt(0).toUpperCase();
         if (nameEl) nameEl.textContent = this.currentUser.name;
-        if (usernameEl) usernameEl.textContent = `@${this.currentUser.username}`;
+        if (usernameEl) usernameEl.textContent = this.syncText();
         if (emailEl) emailEl.textContent = this.currentUser.email || 'Chưa cập nhật';
         if (joinedEl) joinedEl.textContent = `Tham gia: ${this.currentUser.joinedAt || '2026'}`;
         if (roleEl) {
