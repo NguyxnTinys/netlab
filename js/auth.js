@@ -161,7 +161,7 @@ class AuthManager {
             if (cu.role === 'admin' && !this._unsubUsers) this._watchUsers();
             if (cu.role !== 'admin' && this._unsubUsers) { this._unsubUsers(); this._unsubUsers = null; this.users = []; }
         });
-        cloud.startSync(u.uid);
+        cloud.startSync(u.uid, (u.email || '').toLowerCase() || u.uid);
     }
 
     _watchUsers() {

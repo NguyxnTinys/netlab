@@ -131,7 +131,61 @@ function markDirty(k) {
     timer = setTimeout(flush, 1500);
 }
 
-async function startSync(uid) {
+// Gộp 2 bản tiến độ (máy ↔ cloud) thay vì đè: object gộp theo khóa, mảng hợp nhất, số lấy max, bool OR.
+// Chỉ khi 2 giá trị vô hướng khác nhau mới lấy bản mới hơn (preferB).
+function mergeVal(a, b, preferB) {
+    if (Array.isArray(a) && Array.isArray(b)) {
+        const seen = new Set(a.map((x) => JSON.stringify(x))), out = a.slice();
+        b.forEach((x) => { const s = JSON.stringify(x); if (!seen.has(s)) { seen.add(s); out.push(x); } });
+        const ts = (x) => (x && typeof x === 'object' && typeof x.id === 'number' ? x.id : null);
+        if (out.length > 1 && out.every((x) => ts(x) !== null)) {
+            const desc = a.length > 1 ? ts(a[0]) > ts(a[a.length - 1]) : b.length > 1 && ts(b[0]) > ts(b[b.length - 1]);
+            out.sort((x, y) => (desc ? ts(y) - ts(x) : ts(x) - ts(y)));
+        }
+        return out;
+    }
+    const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+    if (isObj(a) && isObj(b)) {
+        const out = { ...a };
+        Object.keys(b).forEach((k) => { out[k] = k in a ? mergeVal(a[k], b[k], preferB) : b[k]; });
+        return out;
+    }
+    if (typeof a === 'number' && typeof b === 'number') return Math.max(a, b);
+    if (typeof a === 'boolean' && typeof b === 'boolean') return a || b;
+    if (a === null || a === undefined) return b;
+    if (b === null || b === undefined) return a;
+    return preferB ? b : a;
+}
+
+function mergeRaw(local, remote, preferRemote) {
+    try {
+        const out = JSON.stringify(mergeVal(JSON.parse(local), JSON.parse(remote), preferRemote));
+        if (out.length < 900000) return out;
+    } catch (e) { /* không phải JSON → lấy bản mới hơn */ }
+    return preferRemote ? remote : local;
+}
+
+// Tiến độ làm khi chưa đăng nhập (khóa *_guest_*) → chuyển sang khóa của tài khoản.
+function adoptGuestKeys(username) {
+    if (!username) return [];
+    const moved = [];
+    H.keys().forEach((k) => {
+        const m = k.match(/^(netlab_q_memory_|netlab_exam_history_v4_)guest(.*)$/);
+        if (!m) return;
+        const tk = m[1] + username + m[2], gv = localStorage.getItem(k), tv = localStorage.getItem(tk);
+        H.applying = true;
+        try {
+            H.rawSet(tk, tv === null ? gv : mergeRaw(tv, gv, false));
+            H.rawRemove(k);
+        } finally { H.applying = false; }
+        H.stamp(tk, Date.now());
+        H.stamp(k, Date.now());
+        moved.push(k, tk);
+    });
+    return moved;
+}
+
+async function startSync(uid, username) {
     if (syncUid === uid) return;
     stopListen();
     const prev = localStorage.getItem(UID_KEY);
@@ -147,10 +201,17 @@ async function startSync(uid) {
         qs.forEach((d) => { const x = d.data(); if (x && x.k) cloud[x.k] = x; });
         Object.values(cloud).forEach((x) => {
             const lt = meta[x.k] || 0, local = localStorage.getItem(x.k);
-            if (x.t > lt && local !== x.v) { applyRemote(x.k, x.v, x.t); changed = true; }
+            if (local === x.v) return;
+            if (local === null) { if (x.t > lt) { applyRemote(x.k, x.v, x.t); changed = true; } return; }
+            // Cả máy lẫn cloud đều có → gộp, không đè (giữ bài đã làm khi chưa đăng nhập).
+            const merged = mergeRaw(local, x.v, x.t > lt);
+            if (merged !== local) { applyRemote(x.k, merged, x.t); changed = true; }
+            if (merged !== x.v) H.stamp(x.k, Math.max(Date.now(), x.t + 1));   // → đẩy bản gộp lên cloud
         });
-        new Set([...H.keys(), ...Object.keys(meta)]).forEach((k) => {
-            const c = cloud[k], lt = meta[k] || 0;
+        if (adoptGuestKeys(username).length) changed = true;
+        const meta2 = H.meta();
+        new Set([...H.keys(), ...Object.keys(meta2)]).forEach((k) => {
+            const c = cloud[k], lt = meta2[k] || 0;
             if (!c ? localStorage.getItem(k) !== null : lt > c.t) dirty.add(k);
         });
         await flush();
