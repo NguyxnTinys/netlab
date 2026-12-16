@@ -6,7 +6,7 @@
 (function () {
     'use strict';
 
-    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_5';
+    const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_exp1';
     const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261213_1';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
@@ -759,26 +759,66 @@
         </div>`;
     }
 
-    const modelBox = (title, body, open = true) => `<details class="mt-3 rounded-xl border border-emerald-700/40 bg-emerald-950/15 p-3" ${open ? 'open' : ''}>
-        <summary class="cursor-pointer text-xs font-bold text-emerald-300">${title}</summary><div class="text-xs text-slate-300 leading-relaxed mt-2">${md(body)}</div></details>`;
+    const modelBox = (title, body, open = true) => `<details class="vcs-exp-box mt-3" ${open ? 'open' : ''}>
+        <summary class="vcs-exp-sum">${title}</summary><div class="vcs-exp-body text-[13px] text-slate-200 leading-relaxed">${md(body)}</div></details>`;
 
-    const mcqVerdict = (it, a) => `<div class="mt-2 text-xs font-semibold ${a === it.answer ? 'text-emerald-300' : 'text-rose-300'}">${a === it.answer ? '✔ Chính xác!' : '✘ Chưa đúng — đáp án đúng được tô xanh ở trên. Đọc kỹ giải thích bên dưới.'}</div>`;
+    const mcqVerdict = (it, a) => `<div class="mt-2.5 text-xs font-semibold ${a === it.answer ? 'text-emerald-300' : 'text-rose-300'}">${a === it.answer ? '✔ Chính xác!' : '✘ Chưa đúng — đáp án đúng được tô xanh ở trên. Đọc kỹ giải thích từng phương án bên dưới.'}</div>`;
 
-    // Lời giải theo ĐÚNG thứ tự đang hiển thị (phương án bị xáo mỗi lượt): ✅ đáp án + cơ chế, rồi từng phương án sai.
-    function mcqExplain(it, order, a) {
-        if (!Array.isArray(it.why)) return it.explain;
+    // Lời giải có cấu trúc rõ ràng: (1) Đáp án đúng + cơ chế, (2) Phân tích từng phương án sai theo đúng thứ tự hiển thị, (3) Thuật ngữ.
+    function renderMcqExplain(it, order, a) {
         const letterOf = {};
         order.forEach((oi, k) => { letterOf[oi] = LETTERS[k]; });
         const fix = (s) => String(s || '').replace(/\[\[(\d)\]\]/g, (_, k) => letterOf[+k] || '?');
         const plain = (s) => String(s).replace(/\*/g, '');
-        const [core, ...gl] = String(it.explain || '').split('\n\n📖');
-        const lines = [`✅ **Đáp án đúng: ${letterOf[it.answer]}** — *${plain(it.options[it.answer])}*`, '', fix(core), '', '**Vì sao các phương án khác sai:**'];
-        order.forEach((oi) => {
-            if (oi === it.answer) return;
-            lines.push(`- ❌ **${letterOf[oi]}.** *${plain(it.options[oi])}*${a === oi ? ' ← *bạn đã chọn*' : ''}`);
-            if (it.why[oi]) lines.push(`  - ${fix(it.why[oi])}`);
-        });
-        return lines.join('\n') + (gl.length ? '\n\n📖' + gl.join('\n\n📖') : '');
+        const [rawCore, ...gl] = String(it.explain || '').split('\n\n📖');
+
+        // Nếu chưa có why[], tách đoạn "**Vì sao các phương án khác sai:**" (nếu có) cho gọn
+        const hasWhy = Array.isArray(it.why);
+        const coreParts = rawCore.split(/\n+\*\*Vì sao các phương án khác sai:\*\*\s*/i);
+        const coreText = coreParts[0] || '';
+        const legacyWrongText = !hasWhy && coreParts[1] ? coreParts[1] : '';
+
+        const correctHtml = `<div class="vcs-exp-correct">
+            <div class="vcs-exp-ans">
+                <span class="vcs-exp-badge-ok">✅ Đáp án đúng: ${letterOf[it.answer]}</span>
+                <span class="font-semibold text-emerald-100">${inlineMd(plain(it.options[it.answer]))}</span>
+            </div>
+            <div class="vcs-exp-core">${md(fix(coreText))}</div>
+        </div>`;
+
+        let wrongHtml = '';
+        if (hasWhy) {
+            const wrongCards = order.filter((oi) => oi !== it.answer).map((oi) => {
+                const picked = a === oi;
+                const whyText = it.why[oi] ? fix(it.why[oi]) : 'Phương án này không phù hợp với yêu cầu/ngữ cảnh của câu hỏi.';
+                return `<div class="vcs-exp-opt${picked ? ' picked' : ''}">
+                    <div class="vcs-exp-opt-h">
+                        <span class="vcs-exp-opt-lbl">❌ ${letterOf[oi]}.</span>
+                        <span class="vcs-exp-opt-txt">${inlineMd(plain(it.options[oi]))}</span>
+                        ${picked ? '<span class="vcs-exp-picked-tag">Bạn đã chọn</span>' : ''}
+                    </div>
+                    <div class="vcs-exp-opt-why">${inlineMd(whyText)}</div>
+                </div>`;
+            }).join('');
+            wrongHtml = `<div class="vcs-exp-wrong-wrap">
+                <div class="vcs-exp-subh">🔍 Phân tích các phương án còn lại:</div>
+                <div class="space-y-1.5">${wrongCards}</div>
+            </div>`;
+        } else if (legacyWrongText) {
+            wrongHtml = `<div class="vcs-exp-wrong-wrap">
+                <div class="vcs-exp-subh">🔍 Vì sao các phương án khác sai:</div>
+                <div class="text-[12.5px] text-slate-300 leading-relaxed">${md(fix(legacyWrongText))}</div>
+            </div>`;
+        }
+
+        const glHtml = gl.length
+            ? `<div class="vcs-exp-gl">${md('📖 ' + gl.join('\n\n📖'))}</div>`
+            : '';
+
+        return `<details class="vcs-exp-box mt-3" open>
+            <summary class="vcs-exp-sum">💡 Giải thích chi tiết</summary>
+            <div class="vcs-exp-body space-y-3">${correctHtml}${wrongHtml}${glHtml}</div>
+        </details>`;
     }
 
     function renderItem(it) {
@@ -803,7 +843,7 @@
                 return `<label class="vcs-opt flex items-start gap-2.5 px-3 py-2.5 rounded-xl border ${cls} ${reveal ? 'cursor-default' : 'cursor-pointer'} text-sm text-slate-200">
                     <input type="radio" name="vcs-${it.id}" class="mt-1" data-action="mcq" data-item="${it.id}" data-opt="${oi}" ${a === oi ? 'checked' : ''} ${reveal ? 'disabled' : ''}>
                     <span><b class="text-cyan-300 mr-1">${LETTERS[k]}.</b>${inlineMd(it.options[oi])}</span></label>`;
-            }).join('')}</div>${liveFree ? mcqVerdict(it, a) : ''}${reveal ? modelBox('💡 Giải thích', mcqExplain(it, order, a)) : ''}`;
+            }).join('')}</div>${liveFree ? mcqVerdict(it, a) : ''}${reveal ? renderMcqExplain(it, order, a) : ''}`;
         } else if (it.type === 'input') {
             const ok = state.submitted ? checkInput(it, a) : null;
             body = `<input type="text" class="vcs-in w-full ${ok === null ? '' : ok ? '!border-emerald-500' : '!border-rose-500'}" data-field="answer" data-item="${it.id}" value="${esc(a || '')}" placeholder="${esc(it.placeholder || 'Nhập đáp án')}" ${dis}>
