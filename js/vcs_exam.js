@@ -622,7 +622,14 @@
                 <p class="text-xs text-slate-400 mb-3">Mô phỏng bài kiểm tra chuyên môn: kiến thức nền, phân tích PCAP & log thật, code review, scripting. Đáp án & rubric chấm chi tiết.</p>
                 <div class="overflow-x-auto"><table class="vcs-table"><tr><th>Phần</th><th>Nội dung</th><th>Thời gian gợi ý</th><th>Điểm</th></tr>${structure}</table></div>
                 <div class="text-xs text-slate-400 leading-relaxed mt-3">${md(p0 ? p0.intro.split('\n\n').slice(1).join('\n\n') : '')}</div>`)}
-            ${window.vcsPractice ? `<section class="vcs-sec vcs-sec-ext" id="vcs-sec-path" data-sec="path">${window.vcsPractice.homeSection()}</section>` : ''}
+            ${window.vcsPractice ? `<section class="vcs-sec vcs-sec-ext" id="vcs-sec-path" data-sec="path">
+                <div class="flex flex-wrap items-center gap-2 mb-3">
+                    <button class="btn-primary text-xs py-1.5 px-3.5" data-action="vcs-path-mode" data-mode="theory">📖 Mode Lý thuyết (Lộ trình)</button>
+                    <button class="btn-secondary text-xs py-1.5 px-3.5" data-action="vcs-path-mode" data-mode="labs">🐳 Mode Thực hành (3 Lab Docker WBS)</button>
+                </div>
+                <div id="vcs-path-theory-wrap">${window.vcsPractice.homeSection()}</div>
+                <div id="vcs-wbs-labs-view" class="hidden"></div>
+            </section>` : ''}
             ${sec('exams', '📄', 'Đề thi thử theo vị trí tuyển dụng', `${nEx} đề`, `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${cards}</div>`)}
             ${nMod ? sec('mods', '📚', 'Ôn theo Module khoá học', `${nMod} đề · mỗi phần là một mục nhỏ 5–7 câu`, `<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">${modCards}</div>`) : ''}
             ${sec('hist', '📈', 'Lịch sử thi thử', `${hist.length} lượt`, hist.length ? `<div class="overflow-x-auto"><table class="vcs-table"><tr><th>Ngày nộp</th><th>Đề</th><th>Chế độ</th><th>Thời gian</th><th>Điểm từng phần</th><th>Tổng</th></tr>${histRows}</table></div>`
@@ -1048,6 +1055,22 @@
             case 'sec-toggle': {
                 const el = t.closest('.vcs-sec');
                 if (el) setSec(el.dataset.sec, !el.classList.contains('collapsed'));
+                return;
+            }
+            case 'vcs-path-mode': {
+                const mode = t.dataset.mode;
+                const tw = document.getElementById('vcs-path-theory-wrap');
+                const lv = document.getElementById('vcs-wbs-labs-view');
+                if (tw) tw.classList.toggle('hidden', mode !== 'theory');
+                if (lv) lv.classList.toggle('hidden', mode !== 'labs');
+                root.querySelectorAll('[data-action="vcs-path-mode"]').forEach((b) => {
+                    const active = b.dataset.mode === mode;
+                    b.classList.toggle('btn-primary', active);
+                    b.classList.toggle('btn-secondary', !active);
+                });
+                if (mode === 'labs' && lv && window.CTFLabs && window.CTFLabs.mountVcsLabs) {
+                    window.CTFLabs.mountVcsLabs(lv);
+                }
                 return;
             }
             case 'sec-all': return setSec('*', t.dataset.open !== '1');

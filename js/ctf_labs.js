@@ -94,7 +94,7 @@
         'Thêm rule chặn phù hợp rồi chạy công cụ kiểm tra trong /usr/local/bin/ để xác nhận cấu hình đạt chuẩn và nhận flag.'],
       defense: ['Áp dụng nguyên tắc Default Deny, chỉ mở đúng cổng cần thiết.', 'Luôn giữ rule cho phép ESTABLISHED,RELATED và SSH trước khi chặn.'] },
 
-    { id: 'net-01a', track: 'net', title: 'WBS I.2 – Phân tích DDoS Layer 4 trong PCAP',
+    { id: 'net-01a', track: 'vcs_wbs', title: 'WBS I.2 – Phân tích DDoS Layer 4 trong PCAP',
       std: 'WBS I.2 · MITRE T1498', port: 2214,
       scenario: 'Hệ thống web bị chậm đột ngột. Bạn nhận được file bắt gói trong /opt/captures/ để xác định dạng tấn công DDoS L3/L4 và IP nguồn tấn công.',
       plain: 'Tấn công DDoS tầng 3/4 để lại dấu vết rất rõ về tần suất gói tin và tỷ lệ cờ TCP (SYN không đi kèm ACK) trong file .pcap.',
@@ -107,7 +107,7 @@
         'Khi đã xác định loại tấn công và IP nguồn, kiểm tra công cụ xác minh trong /usr/local/bin/ để đối chiếu và nhận flag.'],
       defense: ['Bật tcp_syncookies và giới hạn tốc độ SYN ở firewall biên.', 'Áp dụng BCP38/uRPF và Anycast/Scrubbing khi lưu lượng vượt băng thông.'] },
 
-    { id: 'net-02a', track: 'net', title: 'WBS II.2 – Hardening dịch vụ tầng Application (Nginx)',
+    { id: 'net-02a', track: 'vcs_wbs', title: 'WBS II.2 – Hardening dịch vụ tầng Application (Nginx)',
       std: 'WBS II.2 · Application Hardening', port: 2215,
       scenario: 'Máy chủ web Nginx vừa cài đặt nhưng còn lộ thông tin phiên bản và mở công khai endpoint thống kê nội bộ. Mục tiêu: kiểm tra và hardening tệp cấu hình.',
       plain: 'Cấu hình mặc định của dịch vụ tầng Application thường để lộ phiên bản phần mềm trong header Server và mở rộng quyền truy cập các trang trạng thái.',
@@ -120,7 +120,7 @@
         'Sau khi sửa hợp lệ, chạy công cụ kiểm tra trong /usr/local/bin/ để xác nhận đạt chuẩn và nhận flag.'],
       defense: ['Luôn bật server_tokens off và giới hạn endpoint quản trị/trạng thái về 127.0.0.1 hoặc VPN.', 'Kiểm thử cấu hình với nginx -t trước khi reload.'] },
 
-    { id: 'net-02b', track: 'net', title: 'WBS II.3 – Automation Python/Bash phân tích cấu hình Switch',
+    { id: 'net-02b', track: 'vcs_wbs', title: 'WBS II.3 – Automation Python/Bash phân tích cấu hình Switch',
       std: 'WBS II.3 · Network Automation', port: 2216,
       scenario: 'Bạn nhận được file cấu hình switch lõi tại /opt/configs/. Mục tiêu: dùng Bash hoặc Python phân tích tự động để tìm các cổng access chưa bật port-security.',
       plain: 'Kiểm tra thủ công hàng trăm cổng switch dễ bỏ sót; viết một script Python/Bash nhỏ đọc theo từng block interface giúp rà soát chính xác trong vài giây.',
@@ -302,13 +302,13 @@
   // ---- rendering ---------------------------------------------------------
   function view() { return document.getElementById('ctf-labs-view'); }
 
-  function render() {
-    var v = view(); if (!v) return;
+  function renderInto(v, tracks) {
+    if (!v) return;
     v.innerHTML = '';
     v.appendChild(agentBar());
     // Khoá quyền: agent đang bật nhưng email chưa được cấp quyền
     if (state.agent && !allowed()) { v.appendChild(lockPanel()); return; }
-    TRACKS.forEach(function (t) {
+    tracks.forEach(function (t) {
       v.appendChild(h('div', { class: 'ctflab-track-h' },
         '<span class="ctflab-track-ic">' + t.icon + '</span><div><div class="ctflab-track-t">' + esc(t.title) +
         '</div><div class="ctflab-track-d">' + esc(t.desc) + '</div></div>'));
@@ -316,6 +316,19 @@
       LABS.filter(function (l) { return l.track === t.id; }).forEach(function (l) { grid.appendChild(card(l)); });
       v.appendChild(grid);
     });
+  }
+
+  var VCS_WBS_TRACKS = [
+    { id: 'vcs_wbs', title: 'Thực hành Lab Docker theo WBS (Network Security)', icon: '🐳',
+      desc: 'Ba bài thực hành chạy trực tiếp bằng Docker: Phân tích DDoS L4 (WBS I.2), Hardening Nginx (WBS II.2) và Automation phân tích cấu hình Switch (WBS II.3).' }
+  ];
+
+  function vcsView() { return document.getElementById('vcs-wbs-labs-view'); }
+
+  function render() {
+    renderInto(view(), TRACKS);
+    var vv = vcsView();
+    if (vv && !vv.classList.contains('hidden')) renderInto(vv, VCS_WBS_TRACKS);
   }
 
   function agentBar() {
@@ -558,7 +571,15 @@
     if (rb) rb.addEventListener('click', hideLabs);
     if (ab) ab.addEventListener('click', hideLabs);
     var v = view(); if (v) v.addEventListener('click', onClick);
-    window.CTFLabs = { showLabs: showLabs, refresh: function () { return refreshStatus().then(render); } };
+    window.CTFLabs = {
+      showLabs: showLabs,
+      refresh: function () { return refreshStatus().then(render); },
+      mountVcsLabs: function (el) {
+        if (!el) return;
+        if (!el._bound) { el.addEventListener('click', onClick); el._bound = true; }
+        refreshStatus().then(function () { renderInto(el, VCS_WBS_TRACKS); });
+      }
+    };
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
