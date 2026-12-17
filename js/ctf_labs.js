@@ -50,9 +50,9 @@
       example: 'Giống như đặt két sắt ngay ngoài hành lang chung thay vì trong phòng riêng.',
       recognize: [{ q: 'Địa chỉ nào cho biết dịch vụ đang nghe trên mọi card mạng?', a: ['0.0.0.0', '127.0.0.1'], correct: 0 }],
       understand: [{ q: 'Lệnh nào liệt kê nhanh các cổng TCP/UDP đang LISTEN kèm tiến trình?', a: ['ss -tulnp', 'ping -c 4'], correct: 0 }],
-      method: ['SSH vào máy chủ bằng tài khoản intern.',
-        'Chạy ss -tulnp để tìm cổng đang lắng nghe trên 0.0.0.0.',
-        'Dùng curl http://127.0.0.1:9000/flag để lấy flag từ dịch vụ lộ.'],
+      method: ['Đăng nhập SSH vào máy chủ để kiểm tra các socket mạng đang lắng nghe.',
+        'Quan sát cột Local Address: phân biệt dịch vụ chỉ nghe trên loopback (127.0.0.1) với dịch vụ mở trên mọi interface (0.0.0.0).',
+        'Kiểm tra tiến trình đang giữ cổng lộ ra ngoài và thử gửi yêu cầu HTTP tới các đường dẫn thông thường của dịch vụ đó để tìm flag.'],
       defense: ['Chỉ bind dịch vụ nội bộ vào 127.0.0.1 hoặc interface quản trị.', 'Đóng các cổng không dùng bằng firewall.'] },
 
     { id: 'net-00b', track: 'net', title: 'Đọc access.log tìm IP dò quét & lỗi 404/403',
@@ -63,9 +63,9 @@
       example: 'Như xem camera sảnh thấy một người gõ thử hàng trăm phòng liên tiếp.',
       recognize: [{ q: 'Status code nào thường tăng vọt khi bị dò đường dẫn ẩn?', a: ['404 / 403', '200'], correct: 0 }],
       understand: [{ q: 'Chuỗi lệnh nào đếm Top IP gửi nhiều request nhất?', a: ["awk '{print $1}' access.log | sort | uniq -c | sort -nr | head", 'cat access.log | wc -l'], correct: 0 }],
-      method: ['SSH vào máy chủ và kiểm tra /var/log/nginx/access.log.',
-        'Dùng awk + sort + uniq -c để tìm IP có số lượng request cao bất thường.',
-        'Chạy /usr/local/bin/check-ip <IP> để xác nhận và nhận flag.'],
+      method: ['Truy cập thư mục log web (/var/log/nginx/) và thống kê tần suất request theo từng IP nguồn.',
+        'Lọc riêng các dòng log của IP có lưu lượng bất thường để xem nhóm mã trạng thái (404/403 vs 200) và đường dẫn nhạy cảm mà IP đó đã chạm tới.',
+        'Khi đã khoanh vùng được IP tấn công, kiểm tra các công cụ hỗ trợ trong /usr/local/bin/ để đối chiếu và nhận flag.'],
       defense: ['Giới hạn tốc độ (rate limit) tại Nginx/WAF.', 'Tự động chặn IP quét 404/403 liên tục bằng Fail2ban.'] },
 
     { id: 'net-00c', track: 'net', title: 'Phân tích .pcap cơ bản bằng tshark',
@@ -76,9 +76,9 @@
       example: 'Như đọc bưu thiếp không bỏ phong bì — ai cầm qua tay cũng đọc được nội dung.',
       recognize: [{ q: 'Bộ lọc tshark nào hiển thị các gói truy vấn DNS?', a: ['-Y "dns.qry.name"', '-Y "arp"'], correct: 0 }],
       understand: [{ q: 'Vì sao dữ liệu đăng nhập HTTP POST đọc được trực tiếp trong PCAP?', a: ['Vì HTTP không mã hóa payload như HTTPS/TLS', 'Vì TCP tự giải mã mọi gói'], correct: 0 }],
-      method: ['Chạy tshark -r /opt/captures/office.pcap -Y "dns.qry.name" -T fields -e dns.qry.name để xem các domain.',
-        'Lọc gói HTTP POST: tshark -r /opt/captures/office.pcap -Y "http.request.method == POST" -V.',
-        'Đọc phần URL-encoded form data để lấy flag.'],
+      method: ['Tìm file bắt gói .pcap trong /opt/captures/ và dùng tshark kiểm tra tổng quan các giao thức có trong phiên.',
+        'Tách riêng các truy vấn DNS để phát hiện tên miền bất thường (nghi ngờ C2/beaconing).',
+        'Lọc các gói HTTP gửi dữ liệu (POST) dạng rõ để đọc nội dung form đăng nhập chứa flag.'],
       defense: ['Ép sử dụng HTTPS (TLS 1.2/1.3) cho toàn bộ dịch vụ nội bộ và bên ngoài.', 'Giám sát DNS query bất thường qua DNS Resolver nội bộ.'] },
 
     { id: 'net-00d', track: 'net', title: 'Hardening Firewall cơ bản với iptables',
@@ -89,10 +89,9 @@
       example: 'Như đặt bảo vệ ở cổng: chặn đúng người gây rối và khóa cửa phụ 8080, nhưng vẫn giữ lối vào chính.',
       recognize: [{ q: 'Lệnh nào xem toàn bộ rule iptables hiện tại dạng số?', a: ['sudo iptables -L -n -v', 'sudo iptables -F'], correct: 0 }],
       understand: [{ q: 'Hành động nào chặn gói tin đến từ 203.0.113.50?', a: ['sudo iptables -A INPUT -s 203.0.113.50 -j DROP', 'sudo iptables -A INPUT -s 203.0.113.50 -j ACCEPT'], correct: 0 }],
-      method: ['Xem rule hiện tại bằng sudo iptables -L -n -v.',
-        'Chặn cổng 8080: sudo iptables -A INPUT -p tcp --dport 8080 -j DROP.',
-        'Chặn IP 203.0.113.50: sudo iptables -A INPUT -s 203.0.113.50 -j DROP.',
-        'Chạy /usr/local/bin/verify-fw để kiểm tra và nhận flag.'],
+      method: ['Kiểm tra bảng rule tường lửa hiện tại trước khi thêm bất kỳ quy tắc mới nào để tránh tự ngắt kết nối SSH.',
+        'Xác định cổng dịch vụ thử nghiệm cần chặn từ bên ngoài và IP nguồn đang tấn công từ đề bài.',
+        'Thêm rule chặn phù hợp rồi chạy công cụ kiểm tra trong /usr/local/bin/ để xác nhận cấu hình đạt chuẩn và nhận flag.'],
       defense: ['Áp dụng nguyên tắc Default Deny, chỉ mở đúng cổng cần thiết.', 'Luôn giữ rule cho phép ESTABLISHED,RELATED và SSH trước khi chặn.'] },
 
     { id: 'intro-01', track: 'intro', title: 'Nimbus Notes – website lộ thông tin',
@@ -349,10 +348,8 @@
     d.innerHTML = steps;
     d.appendChild(quizBlock('① Nhận biết', l.recognize, l.id + '-r'));
     d.appendChild(quizBlock('② Thông hiểu', l.understand, l.id + '-u'));
-    // methodology (the only hints)
-    d.appendChild(h('div', { class: 'ctflab-method' },
-      '<div class="ctflab-sub">③ Phương pháp (gợi ý tư duy — không phải lời giải)</div><ul>' +
-      l.method.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>'));
+    // methodology (the only hints, unlocked after 3-minute countdown)
+    d.appendChild(methodBox(l));
     // lab control
     d.appendChild(control(l, st, lv, running));
     // defense
@@ -361,6 +358,43 @@
       l.defense.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') +
       '</ul><div class="ctflab-note">Xác nhận bản vá: khởi động lại ở chế độ "Đã vá" rồi thử lại đường khai thác — nó phải thất bại.</div>'));
     return d;
+  }
+
+  var HINT_KEY = 'netlab_hint_unlock_v1';
+  var HINT_WAIT_MS = 180 * 1000; // 3 phút tự suy nghĩ trước khi mở gợi ý
+
+  function getHintUnlockAt(id) {
+    var map = {};
+    try { map = JSON.parse(localStorage.getItem(HINT_KEY) || '{}'); } catch (e) {}
+    if (!map[id]) {
+      map[id] = Date.now() + HINT_WAIT_MS;
+      try { localStorage.setItem(HINT_KEY, JSON.stringify(map)); } catch (e) {}
+    }
+    return map[id];
+  }
+
+  function methodBox(l) {
+    var box = h('div', { class: 'ctflab-method' });
+    var unlockAt = getHintUnlockAt(l.id);
+    function draw() {
+      var left = Math.ceil((unlockAt - Date.now()) / 1000);
+      if (left <= 0) {
+        box.innerHTML = '<div class="ctflab-sub">③ Phương pháp (gợi ý tư duy — không phải lời giải)</div><ul>' +
+          l.method.map(function (m) { return '<li>' + esc(m) + '</li>'; }).join('') + '</ul>';
+        return true;
+      }
+      var mm = String(Math.floor(left / 60)).padStart(2, '0');
+      var ss = String(left % 60).padStart(2, '0');
+      box.innerHTML = '<div class="ctflab-sub">③ Phương pháp (gợi ý tư duy)</div>' +
+        '<div class="ctflab-note">🔒 Gợi ý đang tạm khoá để bạn tự thao tác và suy luận trước. Mở sau: <b>' + mm + ':' + ss + '</b></div>';
+      return false;
+    }
+    if (!draw()) {
+      var iv = setInterval(function () {
+        if (!document.body.contains(box) || draw()) clearInterval(iv);
+      }, 1000);
+    }
+    return box;
   }
 
   function sec(title, body) {
