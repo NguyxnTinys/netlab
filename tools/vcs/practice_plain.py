@@ -126,6 +126,14 @@ Ví dụ: `\\d{1,3}(\\.\\d{1,3}){3}` bắt được mọi địa chỉ IPv4 xu�
     ('p5-auto', 2): """Tự động chặn IP giống cơ chế ngân hàng tự khóa thẻ khi bạn nhập sai PIN nhiều lần. Nó cần một danh sách trắng (đừng khóa nhầm thẻ của giám đốc), một thời hạn tự mở lại, và phải ghi log đầy đủ.
 Chuyện có thật: một script chặn tự động chặn nhầm IP của chính load balancer, và cả website sập theo.""",
     ('p5-auto', 3): """Prometheus giống máy đo nhịp tim gắn cho máy chủ, Grafana là màn hình hiển thị, còn cảnh báo là cô y tá bấm chuông khi nhịp tim bất thường. Hàm `rate()` trong PromQL trả lời câu hỏi "mỗi giây tăng thêm bao nhiêu", thay vì "tổng cộng đã bao nhiêu".""",
+    ('wbs1_net', 0): """Mạng máy tính giống hệ thống bưu điện nhiều lớp: tầng dưới lo chuyển phong bì trong cùng tòa nhà (Switch/MAC), tầng trên lo chọn tuyến đường liên tỉnh (Router/IP). Nếu không khóa cổng nội bộ (DAI, DHCP Snooping), ai trong tòa nhà cũng có thể giả danh bưu tá để đọc trộm thư.""",
+    ('wbs1_net', 1): """Static Route giống việc bạn tự ghi cố định đường đi ra giấy, còn OSPF giống Google Maps tự cập nhật đường ngắn nhất khi có đoạn bị tắc. Khi chọn tuyến, Router luôn ưu tiên địa chỉ chi tiết hơn (prefix dài nhất) trước khi nhìn độ tin cậy của giao thức.""",
+    ('wbs1_net', 2): """Đọc PCAP giống xem lại băng ghi âm từng câu chào hỏi giữa máy khách và máy chủ: TCP phải bắt tay 3 bước rồi mới nói chuyện, còn DNS là cuộc gọi hỏi số điện thoại. Khi thấy hàng loạt câu trả lời "không có số này" (NXDOMAIN), rất có thể có mã độc đang dò đường ra ngoài.""",
+    ('wbs1_ddos', 0): """DDoS tầng 3/4 giống việc hàng trăm người gọi điện phá rối cùng lúc để làm nghẽn tổng đài: SYN Flood là nhấc máy rồi không nói gì làm kẹt hết line, còn Amplification là giả số điện thoại của nạn nhân để gọi đặt hàng hàng loạt khiến đồ giao dồn về một nhà.""",
+    ('wbs1_ddos', 1): """Ba lỗ hổng OWASP kinh điển đều đến từ một thói quen xấu: tin mù quáng vào dữ liệu người dùng nhập. SQLi đánh vào cơ sở dữ liệu, XSS chạy mã trên trình duyệt nạn nhân, còn LFI lợi dụng đường dẫn tệp để đọc trộm file hệ thống.""",
+    ('wbs2_os', 0): """Quản trị hệ điều hành giống làm quản gia cho tòa nhà: biết rõ có bao nhiêu cửa đang mở (`ss -tulnp`), ai có chìa khóa phòng nào (User/Group/quyền), và khóa chặt các cửa không dùng trước khi mở cửa đón khách.""",
+    ('wbs2_apps', 0): """Bốn dịch vụ tầng ứng dụng là bộ máy vận hành hằng ngày: DHCP phát thẻ ra vào (IP), DNS là danh bạ tên miền, HTTP là quầy phục vụ web, còn NTP là đồng hồ chung để mọi camera (log) ghi đúng cùng một múi giờ.""",
+    ('wbs2_auto', 0): """Khi phải kiểm tra hàng trăm cổng switch hoặc hàng chục máy chủ, làm bằng tay vừa chậm vừa dễ sót. Một đoạn script Bash/PowerShell hoặc Python vài chục dòng giúp bạn thu thập thông tin và phát hiện cổng mất an toàn chỉ trong một giây.""",
 }
 
 
