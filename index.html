@@ -12,7 +12,7 @@
     <!-- Tailwind CSS CDN for utility classes -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="js/sync_hook.js?v=20261216_c1"></script>
-    <link rel="stylesheet" href="css/style.css?v=20261216_exp2">
+    <link rel="stylesheet" href="css/style.css?v=20261218_iq1">
     <!-- KaTeX for beautiful math formulas rendering -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
@@ -60,6 +60,7 @@
                     <button class="nav-tab" data-target="tab-battle"><i data-ic="swords"></i><span>Đấu 1v1</span></button>
                     <button class="nav-tab" data-target="tab-ctf"><i data-ic="flag"></i><span>CTF Lab</span></button>
                     <button class="nav-tab" data-target="tab-vcs"><i data-ic="shield"></i><span>Thi VCS</span></button>
+                    <button class="nav-tab" data-target="tab-logic"><i data-ic="cpu"></i><span>Thi Logic</span></button>
                     <button class="nav-tab" data-target="tab-crypto"><i data-ic="lock"></i><span>Lý thuyết Mật mã</span></button>
                     <button class="nav-tab" data-target="tab-bank"><i data-ic="layers"></i><span id="nav-bank-label">Ngân Hàng</span></button>
                     <button class="nav-tab" data-target="tab-flashcard"><i data-ic="zap"></i><span>Flashcards</span></button>
@@ -1455,6 +1456,13 @@
                 <div id="vcs-root"></div>
             </section>
 
+            <!-- ========================================== -->
+            <!-- THI LOGIC / IQ DOANH NGHIỆP (45p – X/160) -->
+            <!-- ========================================== -->
+            <section id="section-logic" class="hidden w-full mx-auto">
+                <div id="logic-root"></div>
+            </section>
+
             <section id="section-crypto" class="hidden w-full mx-auto">
                 <div id="crypto-root"></div>
             </section>
@@ -2237,6 +2245,11 @@ Mức độ: Thông hiểu</pre>
     <script src="js/vcs_practice.js?v=20261212_v1"></script>
     <script src="js/crypto_theory_data.js?v=20261215_p1"></script>
     <script src="js/crypto_theory.js?v=20261215_p1"></script>
-    <script src="js/app.js?v=20261216_nav1"></script>
+    <!-- SVG.js Vector Library for Thi Logic (Raven, Sequences, 3D, Odd-One-Out) -->
+    <script src="https://cdn.jsdelivr.net/npm/@svgdotjs/svg.js@3.2.4/dist/svg.min.js"></script>
+    <script src="js/logic_draw.js?v=20261218_iq1"></script>
+    <script src="js/logic_exam_data.js?v=20261218_iq1"></script>
+    <script src="js/logic_exam.js?v=20261218_iq2"></script>
+    <script src="js/app.js?v=20261218_iq1"></script>
 </body>
 </html>

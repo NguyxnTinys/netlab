@@ -1804,3 +1804,35 @@ body.vcs-focus section.p-lesson.p-active, body.vcs-focus section.p-lesson:focus-
 }
 .vcs-sec-ext.collapsed > .glass-card { padding-top:.6rem !important; padding-bottom:.6rem !important; }
 @media (min-width:1024px) { .vcs-sec { scroll-margin-top:calc(var(--vcs-top,0px) + .5rem); } }
+
+/* === THI LOGIC / IQ EXAM (SVG.js Visuals) === */
+.logic-visual-wrap { display:flex; justify-content:center; padding:.75rem; border-radius:.85rem; background:rgba(9,14,26,.85); border:1px solid #1e293b; overflow-x:auto; }
+.logic-visual-canvas { width:100%; max-width:340px; min-height:96px; display:flex; align-items:center; justify-content:center; }
+.logic-visual-canvas.is-seq { max-width:560px; }
+.logic-visual-canvas svg { width:100%; height:auto; display:block; }
+
+.logic-vopt { display:flex; flex-direction:column; align-items:center; padding:.6rem; border-radius:.85rem; border:1.5px solid #1e293b; background:rgba(15,23,42,.65); transition:all .15s ease; cursor:pointer; }
+.logic-vopt:hover:not(:disabled) { border-color:#0891b2; background:rgba(8,51,68,.35); transform:translateY(-1px); }
+.logic-vopt.selected { border-color:#22d3ee; background:rgba(6,182,212,.16); box-shadow:0 0 0 1px rgba(34,211,238,.35); }
+.logic-vopt.correct { border-color:#10b981; background:rgba(16,185,129,.18); }
+.logic-vopt.wrong { border-color:#f43f5e; background:rgba(244,63,94,.16); }
+.logic-opt-svg { width:100%; max-width:108px; aspect-ratio:1/1; }
+.logic-opt-svg svg { width:100%; height:100%; display:block; }
+
+.logic-topt { display:flex; align-items:center; gap:.65rem; padding:.7rem .85rem; border-radius:.75rem; border:1.5px solid #1e293b; background:rgba(15,23,42,.6); color:#e2e8f0; transition:all .15s ease; cursor:pointer; }
+.logic-topt:hover:not(:disabled) { border-color:#0891b2; background:rgba(8,51,68,.35); }
+.logic-topt.selected { border-color:#22d3ee; background:rgba(6,182,212,.16); color:#fff; }
+.logic-topt.correct { border-color:#10b981; background:rgba(16,185,129,.18); color:#ecfdf5; }
+.logic-topt.wrong { border-color:#f43f5e; background:rgba(244,63,94,.16); color:#fff1f2; }
+
+.logic-opt-letter { width:24px; height:24px; border-radius:.45rem; display:inline-flex; align-items:center; justify-content:center; font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:800; background:#1e293b; color:#38bdf8; border:1px solid #334155; }
+.selected .logic-opt-letter { background:#06b6d4; color:#042f2e; border-color:#22d3ee; }
+.correct .logic-opt-letter { background:#10b981; color:#022c22; border-color:#34d399; }
+.wrong .logic-opt-letter { background:#f43f5e; color:#fff; border-color:#fb7185; }
+
+.logic-qdot { height:30px; border-radius:.45rem; font-family:'JetBrains Mono',monospace; font-size:11px; font-weight:700; border:1px solid #1e293b; background:rgba(15,23,42,.7); color:#94a3b8; transition:all .12s; }
+.logic-qdot:hover { border-color:#22d3ee; color:#e2e8f0; }
+.logic-qdot.done { background:rgba(6,182,212,.22); border-color:#06b6d4; color:#67e8f9; }
+.logic-qdot.flag { box-shadow:inset 0 0 0 1.5px #f59e0b; }
+.logic-qdot.ok { background:rgba(16,185,129,.22); border-color:#10b981; color:#6ee7b7; }
+.logic-qdot.bad { background:rgba(244,63,94,.22); border-color:#f43f5e; color:#fda4af; }

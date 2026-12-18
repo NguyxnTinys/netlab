@@ -1195,6 +1195,7 @@ class AdminDashboard {
             { id: 'tab-battle', name: '⚔️ Đấu Trường 1v1' },
             { id: 'tab-ctf', name: '🚩 Thử Thách CTF' },
             { id: 'tab-vcs', name: '🛡️ Thi thử VCS' },
+            { id: 'tab-logic', name: '🧠 Thi Logic / IQ' },
             { id: 'tab-bank', name: '📚 Ngân Hàng Câu' },
             { id: 'tab-flashcard', name: '⚡ Flashcards' }
         ];

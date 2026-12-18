@@ -129,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
         'tab-battle': document.getElementById('section-battle'),
         'tab-ctf': document.getElementById('section-ctf'),
         'tab-vcs': document.getElementById('section-vcs'),
+        'tab-logic': document.getElementById('section-logic'),
         'tab-crypto': document.getElementById('section-crypto'),
         'tab-bank': document.getElementById('section-bank'),
         'tab-flashcard': document.getElementById('section-flashcard')
@@ -150,6 +151,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             if (targetId === 'tab-crypto' && window.CryptoTheory) {
                 window.CryptoTheory.render();
+            }
+            if (targetId === 'tab-logic' && window.LogicExam) {
+                window.LogicExam.render();
             }
 
             Object.keys(sections).forEach(key => {
