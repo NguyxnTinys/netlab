@@ -48,9 +48,9 @@
     };
 
     const TAPS = {
-        wan: { id: 'wan', label: 'WAN ↔ Edge Firewall (eth0)', short: 'Tap: WAN → FW' },
-        lan: { id: 'lan', label: 'Edge Firewall ↔ Victim Server (eth1)', short: 'Tap: FW → Victim' },
-        ref: { id: 'ref', label: 'Open DNS/NTP Reflector ↔ Edge', short: 'Tap: Reflector' }
+        wan: { id: 'wan', iface: 'eth0', label: 'WAN ↔ Edge Firewall (eth0)', short: 'Tap: WAN → FW' },
+        lan: { id: 'lan', iface: 'eth1', label: 'Edge Firewall ↔ Victim Server (eth1)', short: 'Tap: FW → Victim' },
+        ref: { id: 'ref', iface: 'eth2', label: 'Open DNS/NTP Reflector ↔ Edge (eth2)', short: 'Tap: Reflector' }
     };
 
     let timer = null;
@@ -221,6 +221,23 @@
         return f.split(/\s+/).every((tok) => hay.includes(tok));
     }
 
+    function buildTsharkCli(packets, tapId, filterStr, sc) {
+        const iface = (TAPS[tapId] && TAPS[tapId].iface) || 'eth1';
+        const f = (filterStr || '').trim();
+        const cmd = f ? `tshark -i ${iface} -Y "${f}"` : `tshark -i ${iface}`;
+        const lines = packets.slice(-18).map((p) => {
+            const no = String(p.no).padStart(4, ' ');
+            const src = String(p.src).padEnd(15, ' ');
+            const dst = String(p.dst).padEnd(15, ' ');
+            const proto = String(p.proto).padEnd(5, ' ');
+            const len = String(p.len).padStart(4, ' ');
+            return `${no} ${p.time} ${src} -> ${dst} ${proto} ${len} ${p.info}`;
+        });
+        const body = lines.length ? lines.join('\n') : `(0 packets matched filter "${f}")`;
+        const hintCmd = `tshark -r capture.pcap -Y "${sc.quickFilter}" -T fields -e ip.src -e ip.dst | sort | uniq -c | sort -nr | head`;
+        return { cmd, text: `$ ${cmd}\nCapturing on '${iface}' (${TAPS[tapId].label})\n${body}\n\n# Lệnh thống kê Top IP nhanh trong thực tế:\n$ ${hintCmd}` };
+    }
+
     function buildSystemLogs(sc, mitigated) {
         if (sc === 'normal') {
             return `$ ss -tan state syn-recv | wc -l\n4\n\n$ tshark -i eth1 -c 20 -q -z io,phs\n  eth:ip:tcp:http    frames:15  bytes:4280\n  eth:ip:udp:dns     frames:5   bytes:512\n\n$ tail -n 1 /var/log/suricata/eve.json\n{"event_type":"stats","alert_count":0,"status":"normal"}`;
@@ -359,6 +376,7 @@
             const filtered = state.packets.filter((p) => matchesFilter(p, state.filter));
             const sel = filtered.find((p) => p.no === state.selectedNo) || filtered[filtered.length - 1] || null;
             if (sel) state.selectedNo = sel.no;
+            const tsharkOut = buildTsharkCli(filtered, state.tap, state.filter, sc);
 
             const scBtns = Object.values(SCENARIOS).map((s) =>
                 `<button type="button" class="ddos-sc-btn ${state.scenario === s.id ? 'active' : ''}" data-sim-sc="${s.id}">${s.label}</button>`
@@ -425,15 +443,16 @@
                     </div>
                 </div>
 
-                <!-- View Switcher: Wireshark PCAP vs Linux System & IDS Logs -->
+                <!-- View Switcher: Wireshark GUI vs tshark CLI vs Linux System & IDS Logs -->
                 <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <div class="flex items-center gap-1.5">
-                        <button type="button" class="text-xs px-3 py-1.5 rounded-lg font-bold border ${state.tab === 'pcap' ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50' : 'bg-slate-900 text-slate-400 border-slate-800'}" data-sim-tab="pcap">🦈 Wireshark Capture (${filtered.length}/${state.packets.length})</button>
-                        <button type="button" class="text-xs px-3 py-1.5 rounded-lg font-bold border ${state.tab === 'logs' ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50' : 'bg-slate-900 text-slate-400 border-slate-800'}" data-sim-tab="logs">💻 Linux &amp; Suricata Logs</button>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                        <button type="button" class="text-xs px-3 py-1.5 rounded-lg font-bold border ${state.tab === 'pcap' ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50' : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'}" data-sim-tab="pcap">🦈 Wireshark GUI (${filtered.length}/${state.packets.length})</button>
+                        <button type="button" class="text-xs px-3 py-1.5 rounded-lg font-bold border ${state.tab === 'tshark' ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50' : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'}" data-sim-tab="tshark">⌨️ tshark CLI</button>
+                        <button type="button" class="text-xs px-3 py-1.5 rounded-lg font-bold border ${state.tab === 'logs' ? 'bg-cyan-500/20 text-cyan-200 border-cyan-500/50' : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-slate-200'}" data-sim-tab="logs">💻 Linux &amp; Suricata Logs</button>
                     </div>
-                    ${state.tab === 'pcap' ? `
+                    ${state.tab === 'pcap' || state.tab === 'tshark' ? `
                     <div class="flex items-center gap-1.5 flex-1 max-w-md">
-                        <input id="ddos-filter-in" type="text" value="${esc(state.filter)}" placeholder="Wireshark filter, vd: ${esc(sc.quickFilter)}" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-200 focus:outline-none focus:border-cyan-400" />
+                        <input id="ddos-filter-in" type="text" value="${esc(state.filter)}" placeholder="${state.tab === 'tshark' ? 'tshark -Y filter' : 'Wireshark Display Filter'}, vd: ${esc(sc.quickFilter)}" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-xs font-mono text-cyan-200 focus:outline-none focus:border-cyan-400" />
                         <button type="button" class="btn-secondary text-[11px] py-1 px-2 whitespace-nowrap" data-sim-filter="${esc(sc.quickFilter)}" title="Áp dụng bộ lọc gợi ý cho dạng tấn công này">⚡ Lọc chuẩn</button>
                         ${state.filter ? `<button type="button" class="btn-secondary text-[11px] py-1 px-2" data-sim-filter="">✕</button>` : ''}
                     </div>` : ''}
@@ -460,6 +479,15 @@
                     <div class="text-slate-300">▸ <b>L3:</b> ${esc(sel.layers.l3)}</div>
                     <div class="text-amber-300">▸ <b>L4:</b> ${esc(sel.layers.l4)}</div>
                 </div>` : ''}
+                ` : state.tab === 'tshark' ? `
+                <!-- tshark CLI Live Stream -->
+                <div class="rounded-xl border border-slate-800 bg-[#060b14] overflow-hidden">
+                    <div class="flex items-center justify-between px-3 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[11px] font-mono">
+                        <span class="text-cyan-300 truncate">$ ${esc(tsharkOut.cmd)}</span>
+                        <button type="button" class="btn-secondary text-[10.5px] py-0.5 px-2 ml-2 shrink-0" data-sim-copy="${esc(tsharkOut.cmd)}">📋 Copy lệnh</button>
+                    </div>
+                    <pre class="p-3 text-[11.5px] font-mono text-sky-200 overflow-x-auto max-h-[270px] overflow-y-auto leading-relaxed">${esc(tsharkOut.text)}</pre>
+                </div>
                 ` : `
                 <!-- System & Suricata Logs -->
                 <pre class="rounded-xl border border-slate-800 bg-[#060b14] p-3.5 text-[11.5px] font-mono text-emerald-300 overflow-x-auto leading-relaxed">${esc(buildSystemLogs(state.scenario, state.mitigated))}</pre>
@@ -524,6 +552,14 @@
                 if (fltEl) {
                     state.filter = fltEl.dataset.simFilter;
                     renderAll();
+                    return;
+                }
+                const cpEl = e.target.closest('[data-sim-copy]');
+                if (cpEl) {
+                    const txt = cpEl.dataset.simCopy || '';
+                    if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => {});
+                    cpEl.textContent = '✅ Đã copy';
+                    setTimeout(() => { cpEl.textContent = '📋 Copy lệnh'; }, 1200);
                     return;
                 }
                 const pktEl = e.target.closest('[data-sim-pkt]');
