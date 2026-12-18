@@ -433,7 +433,7 @@
         if (it.type === 'input') extra = `<div class="text-xs text-slate-300">✅ Đáp án: <code class="vcs-code">${esc(it.answerText)}</code></div>`;
         if (it.type === 'pycode') extra = `<details><summary class="cursor-pointer text-xs font-bold text-emerald-300">✅ Lời giải mẫu</summary><pre class="vcs-pre text-[11px]"><code>${esc(it.solution)}</code></pre></details>`;
         return `<div class="mt-3 rounded-lg border border-amber-600/40 bg-amber-950/20 p-3 space-y-1">${extra}
-            <div class="text-xs font-bold text-amber-300">🧠 Tư duy giải</div><div class="p-read text-sm text-slate-200">${md(it.think)}</div></div>`;
+            <div class="text-xs font-bold text-amber-300">🧠 Tư duy giải</div><div class="text-xs leading-relaxed text-slate-200">${md(it.think)}</div></div>`;
     }
 
     // ------------------------------------------------------------ pyodide
