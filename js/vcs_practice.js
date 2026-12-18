@@ -263,6 +263,7 @@
                 ${pretest(les)}
                 ${les.plain ? `<div class="p-plain p-read"><div class="p-plain-h">💬 Nói nôm na</div>${md(les.plain)}</div>` : ''}
                 <div class="p-read text-sm text-slate-300 mt-1">${md(les.body)}</div>
+                ${m.id === 'wbs1_ddos' && li === 0 ? '<div id="ddos-sim-mount" class="mt-4"></div>' : ''}
                 ${les.example ? `<details class="mt-3 rounded-xl border border-emerald-700/40 bg-emerald-950/20 p-3" open>
                     <summary class="cursor-pointer text-sm font-bold text-emerald-300">📝 Ví dụ mẫu – giải từng bước</summary>
                     <div class="p-read text-sm text-slate-200 mt-1">${md(les.example)}</div></details>` : ''}
@@ -301,6 +302,9 @@
         setFocus(S().focus);
         pomoTick();
         spotlight();
+        const simEl = document.getElementById('ddos-sim-mount');
+        if (simEl && window.DdosSimulator) window.DdosSimulator.mount(simEl);
+        else if (window.DdosSimulator) window.DdosSimulator.stop();
     }
 
     // ------------------------------------------------------------ phiên ôn tập ngắt quãng (trộn chủ đề)

@@ -283,6 +283,32 @@ MODULES = [
 - **SYN Flood:** Bật `net.ipv4.tcp_syncookies = 1`, tăng `somaxconn`, rate-limit SYN ở biên.
 - **Amplification:** Lọc IP giả mạo ở biên (**BCP38 / uRPF**), tắt `monlist` trên NTP, tắt Open Resolver trên DNS.
 - **ICMP/UDP Flood:** Rate-limit tại Firewall/Router, dùng Anycast/Scrubbing Center khi vượt băng thông.
+
+### 3. Mẫu PCAP (`tshark`) & System Logs thực tế
+```text
+# [1] ICMP Flood (tshark -Y "icmp.type == 8")
+  142 0.000412 198.51.100.14 -> 10.10.20.10 ICMP 1514 Echo (ping) request  id=0x4a21, seq=1/256, ttl=54
+  143 0.000598 198.51.100.77 -> 10.10.20.10 ICMP 1514 Echo (ping) request  id=0x4a22, seq=1/256, ttl=51
+  144 0.000781 203.0.113.91  -> 10.10.20.10 ICMP 1514 Echo (ping) request  id=0x4a23, seq=1/256, ttl=49
+
+# [2] UDP Flood (tshark -Y "udp || (icmp.type==3 && icmp.code==3)")
+  301 0.001020 198.51.100.44 -> 10.10.20.10 UDP  1472 54120 -> 49152 Len=1430
+  302 0.001185 10.10.20.10   -> 198.51.100.44 ICMP 590 Destination unreachable (Port unreachable)
+  303 0.001290 198.51.100.44 -> 10.10.20.10 UDP  1472 54121 -> 51822 Len=1430
+
+# [3] TCP SYN Flood (tshark + Linux ss / dmesg)
+  511 0.002011 192.0.2.101   -> 10.10.20.10 TCP    60 44812 -> 80 [SYN] Seq=0 Win=1024 Len=0
+  512 0.002104 10.10.20.10   -> 192.0.2.101 TCP    60 80 -> 44812 [SYN, ACK] Seq=0 Ack=1 Win=64240
+  513 0.002195 192.0.2.102   -> 10.10.20.10 TCP    60 44813 -> 80 [SYN] Seq=0 Win=1024 Len=0
+$ ss -tan state syn-recv | wc -l
+4096
+$ dmesg | tail -n 1
+[84211.904] TCP: request_sock_TCP: Possible SYN flooding on port 80. Sending cookies.
+
+# [4] DNS Amplification (tshark -Y "dns.flags.response == 1 && frame.len > 512")
+  801 0.003010 10.10.20.10   -> 203.0.113.53 DNS   84 Standard query 0x7b1f ANY isc.org OPT (SPOOFED SRC!)
+  802 0.003890 203.0.113.53  -> 10.10.20.10  DNS 3842 Standard query response 0x7b1f ANY isc.org (45.7x amp!)
+```
 ''', [
               mcq('wbs_d1', 'TH', 'Trong tấn công DNS/NTP Amplification, kẻ tấn công ghi địa chỉ IP của nạn nhân vào trường nào của gói tin yêu cầu?',
                   ['Địa chỉ IP nguồn (Source IP) của gói UDP',
