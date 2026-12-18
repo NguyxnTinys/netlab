@@ -52,7 +52,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (headerIcon) headerIcon.textContent = sub.icon || '🌐';
         if (headerTitle) headerTitle.textContent = `NETLAB • ${(sub.shortName || sub.name).toUpperCase()}`;
         if (headerCode) headerCode.textContent = sub.code || 'SUB101';
-        if (navBankLabel) navBankLabel.textContent = `Ngân Hàng (${questions.length})`;
+        if (window.NetlabRouter) window.NetlabRouter.setBankLabel(`Ngân Hàng (${questions.length})`);
+        else if (navBankLabel) navBankLabel.textContent = `Ngân Hàng (${questions.length})`;
 
         const bankTitle = document.getElementById('bank-subject-title');
         if (bankTitle) bankTitle.textContent = `NGÂN HÀNG ${questions.length} CÂU HỎI • ${sub.name.toUpperCase()}`;
@@ -120,73 +121,49 @@ document.addEventListener('DOMContentLoaded', () => {
         window.authManager.applyPermissionsToUI(window.authManager.getCurrentUser());
     }
 
-    // 3. Navigation Tabs
-    const tabs = document.querySelectorAll('.nav-tab');
-    const sections = {
-        'tab-dashboard': document.getElementById('section-dashboard'),
-        'tab-quiz': document.getElementById('section-quiz'),
-        'tab-game': document.getElementById('section-game'),
-        'tab-battle': document.getElementById('section-battle'),
-        'tab-ctf': document.getElementById('section-ctf'),
-        'tab-vcs': document.getElementById('section-vcs'),
-        'tab-logic': document.getElementById('section-logic'),
-        'tab-crypto': document.getElementById('section-crypto'),
-        'tab-bank': document.getElementById('section-bank'),
-        'tab-flashcard': document.getElementById('section-flashcard')
-    };
+    // 3. Hash Router & Contextual Navigation
+    function handleRouteEnter(route) {
+        const targetId = route.tabId;
 
-    tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            const targetId = tab.dataset.target;
-            window.soundManager.playClick();
+        if (window.NetlabActivity) window.NetlabActivity.ping();
+        if (targetId === 'tab-dashboard' && window.Dashboard) {
+            window.Dashboard.render();
+            window.Dashboard.startAuto();
+        }
+        if (targetId === 'tab-crypto' && window.CryptoTheory) {
+            window.CryptoTheory.render();
+        }
+        if (targetId === 'tab-logic' && window.LogicExam) {
+            window.LogicExam.render();
+        }
 
-            tabs.forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
+        // If switching to game, enable full-width mode and trigger resize
+        if (targetId === 'tab-game') {
+            document.body.classList.add('game-view-active');
+            if (window.cyberRunnerGame) {
+                window.cyberRunnerGame.resize();
+            }
+        } else {
+            document.body.classList.remove('game-view-active');
+            if (window.cyberRunnerGame && window.cyberRunnerGame.state === 'running') {
+                window.cyberRunnerGame.pauseGame();
+            }
+        }
 
-            // Dashboard: render + ghi nhận hoạt động + bật tự cập nhật
-            if (window.NetlabActivity) window.NetlabActivity.ping();
-            if (targetId === 'tab-dashboard' && window.Dashboard) {
-                window.Dashboard.render();
-                window.Dashboard.startAuto();
-            }
-            if (targetId === 'tab-crypto' && window.CryptoTheory) {
-                window.CryptoTheory.render();
-            }
-            if (targetId === 'tab-logic' && window.LogicExam) {
-                window.LogicExam.render();
-            }
+        // If switching to bank or flashcards, ensure synced
+        const activeQ = window.subjectsManager ? window.subjectsManager.getQuestions() : [];
+        const activeSub = window.subjectsManager ? window.subjectsManager.getActiveSubject() : null;
+        if (targetId === 'tab-bank') {
+            renderQuestionBank(activeQ, activeSub);
+        }
+        if (targetId === 'tab-flashcard') {
+            initFlashcards(activeQ, activeSub);
+        }
+    }
 
-            Object.keys(sections).forEach(key => {
-                if (sections[key]) {
-                    if (key === targetId) sections[key].classList.remove('hidden');
-                    else sections[key].classList.add('hidden');
-                }
-            });
-
-            // If switching to game, enable full-width mode and trigger resize
-            if (targetId === 'tab-game') {
-                document.body.classList.add('game-view-active');
-                if (window.cyberRunnerGame) {
-                    window.cyberRunnerGame.resize();
-                }
-            } else {
-                document.body.classList.remove('game-view-active');
-                if (window.cyberRunnerGame && window.cyberRunnerGame.state === 'running') {
-                    window.cyberRunnerGame.pauseGame();
-                }
-            }
-
-            // If switching to bank or flashcards, ensure synced
-            const activeQ = window.subjectsManager ? window.subjectsManager.getQuestions() : [];
-            const activeSub = window.subjectsManager ? window.subjectsManager.getActiveSubject() : null;
-            if (targetId === 'tab-bank') {
-                renderQuestionBank(activeQ, activeSub);
-            }
-            if (targetId === 'tab-flashcard') {
-                initFlashcards(activeQ, activeSub);
-            }
-        });
-    });
+    if (window.NetlabRouter) {
+        window.NetlabRouter.init(handleRouteEnter);
+    }
 
     // 4. Sound Mute Toggle Button (Always compact icon-only)
     const soundToggleBtn = document.getElementById('sound-toggle-btn');

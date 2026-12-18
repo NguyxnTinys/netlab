@@ -329,8 +329,11 @@ class AuthManager {
         if (user && user.role === 'admin') {
             if (pendingView) pendingView.classList.add('hidden');
             if (navTabsContainer) navTabsContainer.classList.remove('hidden');
-            if (subSelectorContainer) subSelectorContainer.classList.remove('hidden');
-            tabs.forEach(t => t.classList.remove('hidden'));
+            if (window.NetlabRouter) window.NetlabRouter.applyPermissions(null);
+            else {
+                if (subSelectorContainer) subSelectorContainer.classList.remove('hidden');
+                tabs.forEach(t => t.classList.remove('hidden'));
+            }
             if (window.subjectsManager) window.subjectsManager.filterAllowedSubjects(null);
             return;
         }
@@ -339,8 +342,11 @@ class AuthManager {
         if (!user) {
             if (pendingView) pendingView.classList.add('hidden');
             if (navTabsContainer) navTabsContainer.classList.remove('hidden');
-            if (subSelectorContainer) subSelectorContainer.classList.remove('hidden');
-            tabs.forEach(t => t.classList.remove('hidden'));
+            if (window.NetlabRouter) window.NetlabRouter.applyPermissions(null);
+            else {
+                if (subSelectorContainer) subSelectorContainer.classList.remove('hidden');
+                tabs.forEach(t => t.classList.remove('hidden'));
+            }
             if (window.subjectsManager) window.subjectsManager.filterAllowedSubjects(null);
             return;
         }
@@ -353,6 +359,7 @@ class AuthManager {
             // ZERO PERMISSIONS: Hide all nav tabs, subject selector, and all lab sections completely
             if (navTabsContainer) navTabsContainer.classList.add('hidden');
             if (subSelectorContainer) subSelectorContainer.classList.add('hidden');
+            if (window.NetlabRouter) window.NetlabRouter.applyPermissions([]);
             Object.values(sections).forEach(s => {
                 if (s) s.classList.add('hidden');
             });
@@ -369,28 +376,31 @@ class AuthManager {
         // User has specific permissions: Show ONLY allowed tabs!
         if (pendingView) pendingView.classList.add('hidden');
         if (navTabsContainer) navTabsContainer.classList.remove('hidden');
-        if (subSelectorContainer) subSelectorContainer.classList.remove('hidden');
 
-        let firstActiveTab = null;
-        let currentActiveIsAllowed = false;
+        if (window.NetlabRouter) {
+            window.NetlabRouter.applyPermissions(allowed);
+        } else {
+            if (subSelectorContainer) subSelectorContainer.classList.remove('hidden');
+            let firstActiveTab = null;
+            let currentActiveIsAllowed = false;
 
-        tabs.forEach(t => {
-            const target = t.dataset.target;
-            const canAccess = allowed.includes(target);
-            if (canAccess) {
-                t.classList.remove('hidden');
-                if (!firstActiveTab) firstActiveTab = t;
-                if (t.classList.contains('active')) currentActiveIsAllowed = true;
-            } else {
-                t.classList.add('hidden');
-                t.classList.remove('active');
-                if (sections[target]) sections[target].classList.add('hidden');
+            tabs.forEach(t => {
+                const target = t.dataset.target;
+                const canAccess = allowed.includes(target);
+                if (canAccess) {
+                    t.classList.remove('hidden');
+                    if (!firstActiveTab) firstActiveTab = t;
+                    if (t.classList.contains('active')) currentActiveIsAllowed = true;
+                } else {
+                    t.classList.add('hidden');
+                    t.classList.remove('active');
+                    if (sections[target]) sections[target].classList.add('hidden');
+                }
+            });
+
+            if (!currentActiveIsAllowed && firstActiveTab) {
+                firstActiveTab.click();
             }
-        });
-
-        // If current tab is hidden, switch to the first allowed tab
-        if (!currentActiveIsAllowed && firstActiveTab) {
-            firstActiveTab.click();
         }
 
         // Filter allowed subjects

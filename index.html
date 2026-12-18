@@ -12,7 +12,7 @@
     <!-- Tailwind CSS CDN for utility classes -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="js/sync_hook.js?v=20261216_c1"></script>
-    <link rel="stylesheet" href="css/style.css?v=20261218_iq1">
+    <link rel="stylesheet" href="css/style.css?v=20261218_rt1">
     <!-- KaTeX for beautiful math formulas rendering -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
     <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
@@ -39,7 +39,7 @@
 
                 <!-- Controls -->
                 <div class="nb-ctrl">
-                    <label class="nb-select" title="Chuyển đổi môn học">
+                    <label id="global-subject-container" class="nb-select" title="Chuyển đổi môn học">
                         <span class="nb-select-l">Môn</span>
                         <select id="global-subject-selector" class="subject-pill-select"></select>
                     </label>
@@ -52,19 +52,17 @@
 
               </div>
 
-                <!-- Tabs -->
-                <nav id="main-nav-tabs" class="nb-tabs no-scrollbar">
-                    <button class="nav-tab active" data-target="tab-dashboard"><i data-ic="grid"></i><span>Dashboard</span></button>
-                    <button class="nav-tab" data-target="tab-quiz"><i data-ic="pen"></i><span>Luyện Thi</span></button>
-                    <button class="nav-tab" data-target="tab-game"><i data-ic="gamepad"></i><span>Runner</span></button>
-                    <button class="nav-tab" data-target="tab-battle"><i data-ic="swords"></i><span>Đấu 1v1</span></button>
-                    <button class="nav-tab" data-target="tab-ctf"><i data-ic="flag"></i><span>CTF Lab</span></button>
-                    <button class="nav-tab" data-target="tab-vcs"><i data-ic="shield"></i><span>Thi VCS</span></button>
-                    <button class="nav-tab" data-target="tab-logic"><i data-ic="cpu"></i><span>Thi Logic</span></button>
-                    <button class="nav-tab" data-target="tab-crypto"><i data-ic="lock"></i><span>Lý thuyết Mật mã</span></button>
-                    <button class="nav-tab" data-target="tab-bank"><i data-ic="layers"></i><span id="nav-bank-label">Ngân Hàng</span></button>
-                    <button class="nav-tab" data-target="tab-flashcard"><i data-ic="zap"></i><span>Flashcards</span></button>
+                <!-- Primary 5-Pillar Navigation -->
+                <nav id="main-nav-tabs" class="nb-tabs no-scrollbar" aria-label="Điều hướng chính">
+                    <button type="button" class="nav-tab nav-group-btn active" data-group="dashboard"><i data-ic="grid"></i><span>Tổng quan</span></button>
+                    <button type="button" class="nav-tab nav-group-btn" data-group="theory"><i data-ic="book"></i><span>Lý thuyết</span></button>
+                    <button type="button" class="nav-tab nav-group-btn" data-group="lab"><i data-ic="flag"></i><span>Thực hành Lab</span></button>
+                    <button type="button" class="nav-tab nav-group-btn" data-group="exam"><i data-ic="shield"></i><span>Thi thử</span></button>
+                    <button type="button" class="nav-tab nav-group-btn" data-group="arena"><i data-ic="swords"></i><span>Đấu trường</span></button>
                 </nav>
+
+                <!-- Contextual Sub-Tab Bar & Route Breadcrumb -->
+                <div id="route-subnav" class="nb-subnav hidden" aria-label="Điều hướng mục con"></div>
             </div>
         </header>
 
@@ -2232,7 +2230,7 @@ Mức độ: Thông hiểu</pre>
     <script src="js/google_cybersecurity_data.js?v=20261128_v1"></script>
     <script src="js/subjects_data.js?v=20261128_v3"></script>
     <script type="module" src="js/cloud.js?v=20261216_c2"></script>
-    <script src="js/auth.js?v=20261216_c2"></script>
+    <script src="js/auth.js?v=20261218_rt1"></script>
     <script src="js/admin.js?v=20261127_v2"></script>
     <script src="js/quiz.js?v=20261128_v3"></script>
     <script src="js/game.js?v=20261127_v2"></script>
@@ -2250,6 +2248,7 @@ Mức độ: Thông hiểu</pre>
     <script src="js/logic_draw.js?v=20261218_iq1"></script>
     <script src="js/logic_exam_data.js?v=20261218_iq1"></script>
     <script src="js/logic_exam.js?v=20261218_iq2"></script>
-    <script src="js/app.js?v=20261218_iq1"></script>
+    <script src="js/router.js?v=20261218_rt1"></script>
+    <script src="js/app.js?v=20261218_rt1"></script>
 </body>
 </html>
