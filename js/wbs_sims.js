@@ -449,6 +449,7 @@
             devtoolsOpen: true,
             dtTab: 'network',
             netLog: [],
+            serverLogs: [],
             selNetIdx: 0,
             hintLevel: 0,
             sqliUser: '',
@@ -510,6 +511,13 @@
             st.netLog.unshift({ method, name, status: stCode, ms: out.ms, size: (respBody.length + 180) + ' B', reqHeaders: out.req, respBody });
             if (st.netLog.length > 10) st.netLog.pop();
             st.selNetIdx = 0;
+
+            // Append live Blue-Team server log entry (Nginx + WAF/App error)
+            const now = new Date();
+            const ts = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+            const sev = out.compromised ? 'alert' : stCode >= 400 ? 'warn' : 'ok';
+            st.serverLogs.unshift({ ts, sev, text: out.log });
+            if (st.serverLogs.length > 15) st.serverLogs.pop();
         }
 
         function render() {
@@ -622,26 +630,63 @@
                     </div>
                 </div>
 
-                <!-- INTERACTIVE MINI-BROWSER -->
-                <div class="rounded-xl border border-slate-700/90 bg-[#0b1222] overflow-hidden shadow-xl">
-                    <div class="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-900 border-b border-slate-800">
-                        <div class="flex items-center gap-1.5 shrink-0">
-                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
-                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
-                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80"></span>
+                <!-- SPLIT VIEW: LEFT = RED-TEAM MINI-BROWSER + F12 | RIGHT = BLUE-TEAM SERVER & WAF LOGS -->
+                <div class="grid grid-cols-1 xl:grid-cols-[1.25fr_1fr] gap-3.5 items-start">
+                    <!-- LEFT: INTERACTIVE MINI-BROWSER + F12 -->
+                    <div class="rounded-xl border border-slate-700/90 bg-[#0b1222] overflow-hidden shadow-xl">
+                        <div class="flex flex-wrap items-center gap-2 px-3 py-2 bg-slate-900 border-b border-slate-800">
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-400/80"></span>
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400/80"></span>
+                            </div>
+                            ${urlBarHtml}
+                            <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${stBadge}">${esc(out.status)}</span>
+                            <span class="text-[11px] font-mono ${out.ms > 2000 ? 'text-amber-300 font-bold' : 'text-slate-400'}">⏱ ${out.ms} ms</span>
+                            <button type="button" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${state.devtoolsOpen ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-cyan-500'}" data-ow-act="toggle-dt" title="Mở/Đóng bảng F12 DevTools (Elements, Network, Console, Cookies)">🛠️ F12</button>
                         </div>
-                        ${urlBarHtml}
-                        <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${stBadge}">${esc(out.status)}</span>
-                        <span class="text-[11px] font-mono ${out.ms > 2000 ? 'text-amber-300 font-bold' : 'text-slate-400'}">⏱ ${out.ms} ms</span>
-                        <button type="button" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${state.devtoolsOpen ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-cyan-500'}" data-ow-act="toggle-dt" title="Mở/Đóng bảng F12 DevTools (Elements, Network, Console, Cookies)">🛠️ F12</button>
+                        <div class="p-4 space-y-3">
+                            ${out.pageHtml}
+                            <div class="text-xs rounded-lg px-3 py-2 border ${out.compromised ? 'bg-rose-950/30 border-rose-500/40 text-rose-100' : 'bg-slate-900/80 border-slate-800 text-slate-300'}">
+                                ${esc(out.feedback)}
+                            </div>
+                        </div>
+                        ${devtoolsHtml}
                     </div>
-                    <div class="p-4 space-y-3">
-                        ${out.pageHtml}
-                        <div class="text-xs rounded-lg px-3 py-2 border ${out.compromised ? 'bg-rose-950/30 border-rose-500/40 text-rose-100' : 'bg-slate-900/80 border-slate-800 text-slate-300'}">
-                            ${esc(out.feedback)}
+
+                    <!-- RIGHT: BLUE TEAM LIVE SERVER MONITOR -->
+                    <div class="rounded-xl border border-cyan-500/35 bg-[#080f1e] overflow-hidden flex flex-col">
+                        <div class="flex items-center justify-between px-3 py-2 bg-slate-900 border-b border-slate-800">
+                            <div class="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
+                                <span>🔵 Góc nhìn Blue Team · Server &amp; WAF Monitor</span>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <span class="text-[10.5px] font-mono text-emerald-400">● LIVE (${state.serverLogs.length})</span>
+                                ${state.serverLogs.length ? `<button type="button" class="text-[10.5px] font-mono text-slate-400 hover:text-rose-300" data-ow-act="clear-srv">🧹 Xóa</button>` : ''}
+                            </div>
+                        </div>
+                        <div class="p-3 space-y-2.5">
+                            <div class="rounded-lg border border-slate-800 bg-[#060b14] p-2.5 space-y-1">
+                                <div class="text-[10.5px] font-mono uppercase text-cyan-400 font-bold">HTTP Request tới Server</div>
+                                <pre class="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-all">${esc(out.req)}</pre>
+                            </div>
+                            <div class="rounded-lg border ${out.compromised ? 'border-rose-500/45 bg-rose-950/20' : 'border-emerald-500/35 bg-emerald-950/10'} p-2.5 space-y-1">
+                                <div class="text-[10.5px] font-mono uppercase ${out.compromised ? 'text-rose-300' : 'text-emerald-300'} font-bold">Backend (${state.safe ? esc(app.defenseName) : 'Code dính lỗ hổng'})</div>
+                                <pre class="text-[11px] font-mono text-slate-100 whitespace-pre-wrap break-all">${esc(out.backend)}</pre>
+                            </div>
+                            <div class="rounded-lg border border-slate-800 bg-[#050911] overflow-hidden">
+                                <div class="px-2.5 py-1.5 bg-slate-900/90 border-b border-slate-800 text-[10.5px] font-mono uppercase text-amber-300 font-bold">
+                                    Live Nginx &amp; ModSecurity WAF Stream
+                                </div>
+                                <div class="p-2.5 max-h-[250px] overflow-y-auto space-y-2 font-mono text-[11px]">
+                                    ${state.serverLogs.length
+                                        ? state.serverLogs.map((l) => `<div class="p-2 rounded border ${l.sev === 'alert' ? 'bg-rose-950/35 border-rose-500/40 text-rose-200' : l.sev === 'warn' ? 'bg-amber-950/25 border-amber-500/35 text-amber-200' : 'bg-emerald-950/20 border-emerald-500/30 text-emerald-300'} whitespace-pre-wrap break-all"><span class="text-slate-500">[${l.ts}]</span> ${esc(l.text)}</div>`).join('')
+                                        : `<div class="text-slate-500 py-3 text-center">Chưa có sự kiện nào gửi về server.<br/>Hãy thử bấm <b>Đăng nhập</b>, <b>Tìm</b> hoặc <b>Go ↵</b> ở cột bên trái để xem log đổ về theo thời gian thực!</div>`
+                                    }
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    ${devtoolsHtml}
                 </div>
 
                 <!-- Guided Hints Bar -->
@@ -657,25 +702,6 @@
                     </div>
                     ${hintsHtml}
                 </div>
-
-                <!-- Blue Team Panel -->
-                <details class="rounded-xl border border-slate-800 bg-slate-900/40 p-3">
-                    <summary class="cursor-pointer text-xs font-bold text-cyan-300 select-none">🔵 Góc nhìn Blue Team: Xem HTTP Request, Backend Code &amp; ModSecurity WAF Log</summary>
-                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-2.5 mt-2.5">
-                        <div class="rounded-lg border border-slate-800 bg-[#070d19] p-2.5 space-y-1">
-                            <div class="text-[10.5px] font-mono uppercase text-cyan-400 font-bold">HTTP Request</div>
-                            <pre class="text-[11px] font-mono text-slate-200 whitespace-pre-wrap break-all">${esc(out.req)}</pre>
-                        </div>
-                        <div class="rounded-lg border ${out.compromised ? 'border-rose-500/40 bg-rose-950/15' : 'border-emerald-500/35 bg-emerald-950/10'} p-2.5 space-y-1">
-                            <div class="text-[10.5px] font-mono uppercase ${out.compromised ? 'text-rose-300' : 'text-emerald-300'} font-bold">Backend (${state.safe ? esc(app.defenseName) : 'Code dính lỗi'})</div>
-                            <pre class="text-[11px] font-mono text-slate-100 whitespace-pre-wrap break-all">${esc(out.backend)}</pre>
-                        </div>
-                    </div>
-                    <div class="rounded-lg border border-slate-800 bg-[#060b14] p-2.5 mt-2.5 space-y-1">
-                        <div class="text-[10.5px] font-mono uppercase text-amber-300 font-bold">Nginx &amp; ModSecurity WAF Log</div>
-                        <pre class="text-[11px] font-mono text-emerald-300 whitespace-pre-wrap break-all">${esc(out.log)}</pre>
-                    </div>
-                </details>
             </div>`;
         }
 
@@ -754,6 +780,7 @@
                     if (a === 'toggle-src') { syncInputsFromDom(); state.showSource = !state.showSource; render(); }
                     if (a === 'toggle-dt') { syncInputsFromDom(); state.devtoolsOpen = !state.devtoolsOpen; render(); }
                     if (a === 'clear-net') { state.netLog = []; state.selNetIdx = 0; render(); }
+                    if (a === 'clear-srv') { state.serverLogs = []; render(); }
                 }
             });
             container.addEventListener('keydown', (e) => {
