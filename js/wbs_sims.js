@@ -213,10 +213,16 @@
                 ],
                 missions: ['Dò lỗi HTTP 500', 'Xác nhận Time-based', 'Bypass vào Admin'],
                 evalState(st) {
-                    const u = st.sqliUser || '';
-                    const isQuote = /^[^']*'$/.test(u.trim());
-                    const isSleep = /sleep\s*\(/i.test(u);
-                    const isBypass = /('|--|\bor\b\s+1\s*=\s*1|union|select)/i.test(u) && !isQuote && !isSleep;
+                    const u = (st.sqliUser || '').trim();
+                    const hasQuote = u.includes("'");
+                    const isSleep = hasQuote && /(sleep\s*\(|pg_sleep\s*\(|waitfor\s+delay)/i.test(u);
+                    const isBypass = !isSleep && hasQuote && (
+                        /'\s*or\s+(\d+\s*=\s*\d+|'[^']*'\s*=\s*'[^']*'|true)\s*(--|#|\/\*|$)/i.test(u) ||
+                        /^admin'\s*(--|#)/i.test(u) ||
+                        /'\s*union\s+select\b/i.test(u)
+                    );
+                    const quoteCount = (u.match(/'/g) || []).length;
+                    const isQuote = !isSleep && !isBypass && hasQuote && (quoteCount % 2 === 1 || /'{2,}/.test(u));
                     const isAtk = isQuote || isSleep || isBypass;
                     let status = '200 OK', statusCls = 'ok', ms = 36, url = 'https://shop.netlab.local/login';
                     let pageHtml = '', feedback = 'Hãy thử đăng nhập bình thường hoặc nhập ký tự đặc biệt vào ô Username rồi bấm Đăng nhập.';
