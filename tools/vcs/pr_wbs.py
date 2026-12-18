@@ -285,7 +285,6 @@ MODULES = [
 - **ICMP/UDP Flood:** Rate-limit tại Firewall/Router, dùng Anycast/Scrubbing Center khi vượt băng thông.
 
 ### 3. Mẫu PCAP (Wireshark / tshark) & System Logs thực tế
-*(Bên dưới có **Interactive Simulator** cho phép chuyển trực tiếp giữa **🦈 Wireshark GUI**, **⌨️ tshark CLI** và **💻 Linux & Suricata Logs** theo từng kịch bản tấn công)*
 ```text
 # [1] ICMP Flood (tshark -Y "icmp.type == 8")
   142 0.000412 198.51.100.14 -> 10.10.20.10 ICMP 1514 Echo (ping) request  id=0x4a21, seq=1/256, ttl=54
