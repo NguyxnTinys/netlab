@@ -383,11 +383,18 @@ $ dmesg | tail -n 1
                    'Vì trình duyệt người dùng tự tạo mã lỗi 429 cục bộ'],
                   '`limit_req` xử lý trực tiếp tại Nginx trong bộ nhớ nên trả `429` tức thì (`rt≈0`), bảo vệ hoàn toàn backend phía sau.'),
           ]),
-          L('Top 10 OWASP tiêu biểu: SQLi, XSS, LFI & Checkpoint 1', '''
-### 1. Ba lỗ hổng Web kinh điển cần nắm cho Checkpoint 1
-- **SQL Injection (SQLi):** Nối trực tiếp dữ liệu người dùng vào câu truy vấn SQL (ví dụ `' OR '1'='1' --`) → vượt đăng nhập, đọc/sửa/xóa DB. **Phòng chống:** Prepared Statements / Parameterized Queries.
-- **Cross-Site Scripting (XSS):** Chèn mã JavaScript độc hại (`<script>...`) vào trang web để chạy trên trình duyệt nạn nhân → đánh cắp cookie/phiên. **Phòng chống:** Output Encoding, CSP, cookie `HttpOnly`.
-- **Local File Inclusion (LFI):** Tham số đường dẫn tệp (ví dụ `?page=../../../../etc/passwd`) không kiểm soát cho phép đọc tệp cục bộ hoặc leo thang RCE. **Phòng chống:** Allowlist tên tệp, không truyền trực tiếp đường dẫn từ client.
+          L('Top 10 OWASP & Các tấn công Web/API/AI trọng điểm (2022–2026)', '''
+### 1. Tổng hợp 8 nhóm lỗ hổng OWASP thực chiến (2022–2026)
+| Lỗ hổng | Nhóm OWASP | Dấu hiệu nhận biết (Pentester) | Phòng chống chuẩn |
+|---|---|---|---|
+| **SQL Injection (SQLi)** | A03 Injection | Dấu `'` gây HTTP 500 lộ lỗi SQL, hoặc `SLEEP(5)` làm trễ 5s | Prepared Statements / Parameterized Queries |
+| **XSS (Cross-Site Scripting)** | A03 Injection | Chèn `<b>test</b>` bị render in đậm thật → `<img onerror=...>` chạy JS | Output Encoding + Cookie `HttpOnly` + CSP |
+| **LFI / Path Traversal** | A01 Access Control | Tham số `?file=`, tên file rác lộ `/var/www/...` → `../../../../etc/passwd` | Allowlist cố định + `basename()` |
+| **IDOR / BOLA** | A01 & API1 (2023–2026) | Đổi ID trên URL `/api/invoices/1042` → `1001` xem được dữ liệu người khác | Kiểm tra quyền sở hữu ở server (`ownerId === user.id`) |
+| **SSRF (Cloud IMDS)** | A10 SSRF | Truyền URL nội bộ `127.0.0.1` hoặc `169.254.169.254` lấy AWS IAM Key | Chặn dải IP Private/Link-Local + bật **IMDSv2** |
+| **JWT Auth Bypass** | A07 Broken Auth | Token JWT để `alg: none` hoặc khóa yếu → sửa `role: admin` vượt quyền | Khóa cứng thuật toán (`RS256`), từ chối `none`, secret mạnh |
+| **OS Command Injection** | A03 (CVE Firewall/VPN 2022–2026) | Nối `; id`, `&& whoami` vào công cụ ping/diag → thực thi lệnh OS (RCE) | Validate regex chặt + dùng `execFile` (không gọi shell) |
+| **Prompt Injection** | LLM01 (2025–2026) | Ép AI chatbot bỏ qua System Prompt để lộ bí mật hoặc gọi tool trái phép | Tách biệt Instruction/Data + phân quyền tối thiểu cho Tool |
 ''', [
               mcq('wbs_d3', 'TH', 'Biện pháp phòng chống triệt để nhất ở mức mã nguồn đối với lỗ hổng SQL Injection (SQLi) là gì?',
                   ['Sử dụng Prepared Statements (truy vấn tham số hóa)',
