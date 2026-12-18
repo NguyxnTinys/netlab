@@ -16,7 +16,8 @@
         { id: 'theory', label: 'Lý thuyết', icon: 'book', defaultPath: '/theory/crypto' },
         { id: 'lab', label: 'Thực hành Lab', icon: 'flag', defaultPath: '/lab/ctf' },
         { id: 'exam', label: 'Thi thử', icon: 'shield', defaultPath: '/exam/vcs' },
-        { id: 'arena', label: 'Đấu trường', icon: 'swords', defaultPath: '/arena/runner' }
+        { id: 'arena', label: 'Đấu trường', icon: 'swords', defaultPath: '/arena/runner' },
+        { id: 'plan', label: 'Plan', icon: 'grid', defaultPath: '/plan' }
     ];
 
     const ROUTES = [
@@ -28,6 +29,15 @@
             label: 'Tổng quan',
             icon: 'grid',
             needsSubject: true
+        },
+        {
+            path: '/plan',
+            group: 'plan',
+            tabId: 'tab-plan',
+            sectionId: 'section-plan',
+            label: 'Kế hoạch Nghiên cứu',
+            icon: 'grid',
+            needsSubject: false
         },
         {
             path: '/theory/crypto',

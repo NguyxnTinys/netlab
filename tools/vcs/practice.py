@@ -11,7 +11,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
-import pr_s1, pr_s2, pr_s3, pr_s4, pr_s5, pr_wbs  # noqa: E402
+import pr_s1, pr_s2, pr_s3, pr_s4, pr_s5, pr_wbs, pr_netauto  # noqa: E402
 import practice_figs  # noqa: E402
 import practice_plain  # noqa: E402
 
@@ -22,13 +22,14 @@ STAGES = {
     4: ('Chặng 4 – Review & thiết kế (Phần 3)', 'Code review, cấu hình Nginx/HAProxy/Linux/ESXi/Docker, thiết kế phòng thủ nhiều lớp'),
     5: ('Chặng 5 – Scripting & giám sát (Phần 4)', 'Regex, datetime, collections, cửa sổ trượt, báo cáo JSON, chặn IP tự động, PromQL'),
     6: ('Chặng 6 – Khung Đào Tạo Network Security (WBS I & II)', 'Network nền tảng (OSI/OSPF/PCAP), DDoS L4 & OWASP (Checkpoint 1), System OS/Apps & Automation Switch (Checkpoint 2)'),
+    7: ('Chặng 7 – Tự động hóa An ninh mạng Doanh nghiệp (SOAR & Hardening)', 'Mini-SOAR & Suricata eve.json, Conflict-Aware ACL, CIS Benchmarks & Config Drift, Closed-Loop Verification & Thiết kế thực nghiệm bài báo'),
 }
 PARTS = {'p1': 'Phần 1 – Nền tảng', 'p2': 'Phần 2 – PCAP & Log', 'p3': 'Phần 3 – Review & Thiết kế', 'p4': 'Phần 4 – Scripting'}
 MAX_RATIO = 1.6
 
 
 def build():
-    modules = pr_s1.MODULES + pr_s2.MODULES + pr_s3.MODULES + pr_s4.MODULES + pr_s5.MODULES + pr_wbs.MODULES
+    modules = pr_s1.MODULES + pr_s2.MODULES + pr_s3.MODULES + pr_s4.MODULES + pr_s5.MODULES + pr_wbs.MODULES + pr_netauto.MODULES
     practice_figs.apply(modules)
     practice_plain.apply(modules)
     errs, seen_mod, seen_item = [], [], set()

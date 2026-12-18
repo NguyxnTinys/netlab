@@ -39,9 +39,62 @@
       desc: 'Bốn bài thực hành ngày đầu đi làm: rà soát cổng mở, đọc access.log, phân tích pcap bằng tshark và hardening iptables.' },
     { id: 'web', title: 'Chặng 1 · Web (OWASP Top 10)', icon: '🕸️',
       desc: 'Tám lỗ hổng web phổ biến nhất, mỗi bài một ứng dụng thật thu nhỏ.' },
+    { id: 'auto', title: 'Chặng 2 · NetSec Automation (SOAR, Conflict-Aware ACL & CIS Hardening)', icon: '🤖',
+      desc: 'Bốn bài lab Docker rèn tư duy tự động hóa an ninh mạng doanh nghiệp: Mini-SOAR, chống xung đột ACL, kiểm toán CIS và Auto-Rollback.' },
   ];
 
   var LABS = [
+    { id: 'auto-01', track: 'auto', title: 'Mini-SOAR: Suricata eve.json → Auto-Block Webhook',
+      std: 'NIST SP 800-61 · MITRE T1046/T1110', port: 8201,
+      scenario: 'Cảm biến Suricata xuất log eve.json chứa cả cảnh báo tấn công thật lẫn IP giả mạo Gateway. Mục tiêu: viết script lọc đúng IP tấn công (severity <= 2, count >= 3), tránh Allowlist và gửi POST /mitigate để lấy flag.',
+      plain: 'Giống hệ thống báo cháy tự động phun nước: phải phân biệt được cháy thật với khói bếp để không phun nhầm vào phòng máy chủ lõi.',
+      why: 'Nếu SOAR chặn mù quáng mọi IP trong log mà không có Allowlist và ngưỡng lọc, kẻ tấn công chỉ cần spoof IP Gateway để gây Self-DoS.',
+      example: 'Một script chặn tự động chặn nhầm IP của Load Balancer khiến toàn bộ website doanh nghiệp ngưng hoạt động.',
+      recognize: [{ q: 'Trong Suricata eve.json, giá trị alert.severity nào nghiêm trọng nhất?', a: ['1 (High/Critical)', '3 (Low)'], correct: 0 }],
+      understand: [{ q: 'Tại sao bắt buộc phải đối chiếu Allowlist trước khi gọi Netmiko chặn IP?', a: ['Tránh chặn nhầm Gateway/DNS/Mgmt gây Self-DoS', 'Để tăng kích thước file log'], correct: 0 }],
+      method: ['Gọi GET http://127.0.0.1:8201/eve.json để đọc danh sách sự kiện và allowlist.',
+        'Lọc các bản ghi có event_type=="alert", alert.severity <= 2, đếm số lần xuất hiện >= 3 và loại bỏ IP thuộc allowlist.',
+        'Gửi POST http://127.0.0.1:8201/mitigate với body JSON {"block_ips": ["..."]} để nhận flag.'],
+      defense: ['Luôn duy trì Protected Allowlist (Gateway, DNS, Management Subnet).', 'Kết hợp ngưỡng cửa sổ trượt và TTL tự gỡ rule.'] },
+
+    { id: 'auto-02', track: 'auto', title: 'Conflict-Aware ACL Guard (Shadowing & Lockout)',
+      std: 'Al-Shaer Policy Anomalies · BCP 38', port: 8202,
+      scenario: 'Router đang có ACL gồm Management Permit (seq 10) và Staff VLAN Permit (seq 20). Mục tiêu: chọn đúng sequence number để chặn 10.0.0.55/32 mà không bị Shadowing cũng không gây Management Lockout.',
+      plain: 'ACL duyệt từ trên xuống (First-match). Đặt luật chặn sau luật cho phép rộng hơn thì luật chặn vô tác dụng; đặt trước luật quản trị thì dễ tự khóa mình.',
+      why: 'Đẩy lệnh deny không kèm sequence number khiến Cisco IOS nối vào cuối ACL, bị dòng permit phía trên che khuất hoàn toàn.',
+      example: 'Chèn "deny ip host 10.0.0.55 any" vào cuối ACL đã có "100 permit ip any any" → tấn công vẫn đi qua bình thường.',
+      recognize: [{ q: 'Luật permit 10.0.0.0/24 đứng trước luật deny 10.0.0.55/32 gây xung đột gì?', a: ['Shadowing (Che khuất)', 'Redundancy (Dư thừa)'], correct: 0 }],
+      understand: [{ q: 'Khoảng sequence hợp lệ nằm giữa seq 10 (Mgmt) và seq 20 (Staff VLAN) là?', a: ['Từ 11 đến 19 (ví dụ 15)', 'Lớn hơn 100'], correct: 0 }],
+      method: ['Gọi GET http://127.0.0.1:8202/acl để xem tập luật hiện tại và IP tấn công.',
+        'Xác định vị trí seq_mgmt (10) và seq_shadow (20) để chọn new_seq nằm chính giữa.',
+        'Gửi POST http://127.0.0.1:8202/apply với {"seq": 15, "action": "deny", "src": "10.0.0.55/32"} để lấy flag.'],
+      defense: ['Chạy thuật toán Auto-Sequence Insertion + Conflict-Aware Pre-check trước khi đẩy Netmiko.', 'Luôn ghim rule Management Permit ở sequence thấp nhất.'] },
+
+    { id: 'auto-03', track: 'auto', title: 'CIS Config Auditor & Auto-Hardening',
+      std: 'CIS Cisco IOS Benchmark · Config Drift', port: 8203,
+      scenario: 'Switch lõi đang chạy cấu hình thiếu an toàn (bật HTTP, bật Telnet, thiếu SSHv2 và password encryption). Mục tiêu: kiểm toán config và gửi tập lệnh hardening chuẩn CIS để đạt 100 điểm và nhận flag.',
+      plain: 'Giống kiểm tra an toàn định kỳ theo checklist: khóa mọi cửa sổ không mã hóa (Telnet/HTTP) và bật ổ khóa chuẩn (SSHv2).',
+      why: 'Configuration Drift do chỉnh sửa nóng thủ công thường để sót Telnet/HTTP mở toang cho nghe lén mật khẩu nội bộ.',
+      example: 'Một kỹ sư bật tạm Telnet để debug rồi quên tắt, dẫn đến lộ mật khẩu admin toàn mạng.',
+      recognize: [{ q: 'Lệnh nào tắt máy chủ HTTP quản trị không mã hóa trên Cisco IOS?', a: ['no ip http server', 'ip http enable'], correct: 0 }],
+      understand: [{ q: 'Để đạt đủ 4 tiêu chí CIS cơ bản, cần kết hợp nhóm lệnh nào?', a: ['no ip http server, ip ssh version 2, service password-encryption, transport input ssh', 'Chỉ cần đổi hostname của thiết bị'], correct: 0 }],
+      method: ['Gọi GET http://127.0.0.1:8203/config để đọc running-config hiện tại.',
+        'Đối chiếu với 4 tiêu chí CIS: NO_HTTP, SSH_V2, SERVICE_PWD_ENC, SSH_ONLY.',
+        'Gửi POST http://127.0.0.1:8203/harden với {"commands": [...]} chứa đủ 4 lệnh khắc phục để nhận flag.'],
+      defense: ['Tự động kiểm toán định kỳ bằng Netmiko + Policy-as-Code.', 'Tạo khóa RSA và xác nhận SSH hoạt động trước khi tắt Telnet.'] },
+
+    { id: 'auto-04', track: 'auto', title: 'Closed-Loop Verification & Auto-Rollback',
+      std: 'Batfish Invariants · Zero-Regression', port: 8204,
+      scenario: 'Một bản vá ACL vừa đẩy xuống vô tình làm đứt kết nối dịch vụ lõi APP → DB. Mục tiêu: kiểm tra endpoint /health phát hiện lỗi hồi quy và kích hoạt /rollback để khôi phục dịch vụ và lấy flag.',
+      plain: 'Luôn kiểm tra sức khỏe dịch vụ lõi ngay sau khi đẩy cấu hình; thấy đứt kết nối là tự động bấm nút quay ngược (Rollback) ngay lập tức.',
+      why: 'Thiếu Post-Deployment Check và Auto-Rollback khiến một lỗi nhỏ trong script tự động hóa trở thành sự cố sập toàn hệ thống.',
+      example: 'Bản vá hardening chặn nhầm cổng 5432 giữa Web App và Database; cơ chế Closed-Loop phát hiện sau 2 giây và tự khôi phục.',
+      recognize: [{ q: 'Hiện tượng bản vá bảo mật làm hỏng dịch vụ hợp lệ gọi là gì?', a: ['Configuration Regression (Lỗi hồi quy)', 'Port Mirroring'], correct: 0 }],
+      understand: [{ q: 'Cơ chế nào của Cisco IOS tự quay về cấu hình cũ nếu mất kết nối quản trị?', a: ['configure terminal revert timer', 'write memory'], correct: 0 }],
+      method: ['Gọi GET http://127.0.0.1:8204/health để phát hiện trạng thái DOWN của luồng APP → DB.',
+        'Gửi POST http://127.0.0.1:8204/rollback với {"confirm": true} để kích hoạt khôi phục tự động và nhận flag.'],
+      defense: ['Kiểm chứng tĩnh bằng Batfish/Reachability Graph trước khi đẩy.', 'Luôn bật revert timer và kiểm tra Positive + Negative Test sau khi đẩy.'] },
+
     { id: 'net-00a', track: 'net', title: 'Rà soát cổng mở & dịch vụ bind sai 0.0.0.0',
       std: 'CIS Control 12 · Attack Surface', port: 2210,
       scenario: 'Một máy chủ nội bộ vừa được triển khai. Mục tiêu: phát hiện dịch vụ đang mở nhầm ra mọi interface (0.0.0.0) và lấy flag từ endpoint nội bộ.',
@@ -573,6 +626,14 @@
     var v = view(); if (v) v.addEventListener('click', onClick);
     window.CTFLabs = {
       showLabs: showLabs,
+      openLab: function (labId) {
+        state.open = labId;
+        showLabs();
+        setTimeout(function () {
+          var el = document.querySelector('#ctf-labs-view .ctflab-card.open');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 250);
+      },
       refresh: function () { return refreshStatus().then(render); },
       mountVcsLabs: function (el) {
         if (!el) return;

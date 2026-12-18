@@ -134,6 +134,10 @@ Chuyện có thật: một script chặn tự động chặn nhầm IP của ch�
     ('wbs2_os', 0): """Quản trị hệ điều hành giống làm quản gia cho tòa nhà: biết rõ có bao nhiêu cửa đang mở (`ss -tulnp`), ai có chìa khóa phòng nào (User/Group/quyền), và khóa chặt các cửa không dùng trước khi mở cửa đón khách.""",
     ('wbs2_apps', 0): """Bốn dịch vụ tầng ứng dụng là bộ máy vận hành hằng ngày: DHCP phát thẻ ra vào (IP), DNS là danh bạ tên miền, HTTP là quầy phục vụ web, còn NTP là đồng hồ chung để mọi camera (log) ghi đúng cùng một múi giờ.""",
     ('wbs2_auto', 0): """Khi phải kiểm tra hàng trăm cổng switch hoặc hàng chục máy chủ, làm bằng tay vừa chậm vừa dễ sót. Một đoạn script Bash/PowerShell hoặc Python vài chục dòng giúp bạn thu thập thông tin và phát hiện cổng mất an toàn chỉ trong một giây.""",
+    ('netauto-01', 0): """Mini-SOAR giống hệ thống báo cháy tự động phun nước: thay vì chờ bảo vệ chạy bộ tới từng tầng để vặn van (mất 15 phút), cảm biến Suricata vừa thấy khói (`eve.json`) là gọi ngay Netmiko khóa cổng mạng của kẻ tấn công trong 3 giây — miễn là có danh sách trắng để không phun nước nhầm vào phòng máy chủ.""",
+    ('netauto-02', 0): """ACL giống danh sách khách mời đặt ở cửa theo thứ tự từ trên xuống: bảo vệ thấy tên khớp dòng nào là quyết định ngay (First-match). Nếu dòng trên lỡ cho cả khu phố đi vào mà dòng dưới mới cấm một người thì dòng dưới vô tác dụng (Shadowing); tệ hơn, nếu lỡ cấm luôn thẻ của chính quản lý thì bạn tự nhốt mình ngoài cửa (Lockout).""",
+    ('netauto-03', 0): """Kiểm toán tuân thủ bảo mật giống việc kiểm tra an toàn phòng cháy định kỳ theo bảng checklist chuẩn (CIS Benchmark): thay vì đợi cháy mới sửa, script Netmiko tự động đi một vòng xem thiết bị nào còn mở cửa sổ không khóa (Telnet, HTTP, SNMP mặc định) hay bị sửa lệch so với bản thiết kế gốc (Config Drift).""",
+    ('netauto-04', 0): """Closed-Loop Verification giống việc bác sĩ kiểm tra phản ứng thuốc trên mô hình trước khi tiêm cho bệnh nhân và luôn chuẩn bị sẵn thuốc giải (Auto-Rollback). Nhờ vậy, hệ thống vừa tự động vá lỗi nhanh vừa đảm bảo dịch vụ lõi của doanh nghiệp không bao giờ bị đứt kết nối (Zero-Regression).""",
 }
 
 

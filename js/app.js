@@ -130,6 +130,9 @@ document.addEventListener('DOMContentLoaded', () => {
             window.Dashboard.render();
             window.Dashboard.startAuto();
         }
+        if (targetId === 'tab-plan' && window.ResearchPlan) {
+            window.ResearchPlan.render();
+        }
         if (targetId === 'tab-crypto' && window.CryptoTheory) {
             window.CryptoTheory.render();
         }
