@@ -446,6 +446,10 @@
             safe: false,
             submitted: false,
             showSource: false,
+            devtoolsOpen: true,
+            dtTab: 'network',
+            netLog: [],
+            selNetIdx: 0,
             hintLevel: 0,
             sqliUser: '',
             sqliPass: '123456',
@@ -453,6 +457,60 @@
             lfiFile: 'guide.pdf',
             done: { sqli: [false, false, false], xss: [false, false, false], lfi: [false, false, false] }
         };
+
+        function buildDevtoolsData(st, out) {
+            const stCode = Number(out.status.split(' ')[0]) || 200;
+            let elementsHtml = '';
+            if (st.mode === 'sqli') {
+                elementsHtml = `<!DOCTYPE html>\n<html>\n<body>\n  <!-- DEBUG: endpoint POST /api/login (MySQL backend) -->\n  <form action="/api/login" method="POST">\n    <input name="username" value="${st.sqliUser}" />\n    <input name="password" type="password" value="••••••" />\n    <button type="submit">Đăng nhập</button>\n  </form>\n  <!-- ${st.safe ? 'Prepared Statements ENABLED' : 'TODO: disable mysqli error reporting before production!'} -->\n</body>\n</html>`;
+            } else if (st.mode === 'xss') {
+                const ref = st.safe ? esc(st.xssQ) : st.xssQ;
+                elementsHtml = `<!DOCTYPE html>\n<html>\n<body>\n  <form action="/search" method="GET">\n    <input name="q" value="${st.xssQ}" />\n  </form>\n  <div class="search-res">\n    Kết quả cho: ${ref || '(chưa tìm)'}\n  </div>\n  <!-- ${st.safe ? "CSP: script-src 'self'; Output Encoding ON" : 'WARNING: raw echo without HTML encoding!'} -->\n</body>\n</html>`;
+            } else {
+                elementsHtml = `<!DOCTYPE html>\n<html>\n<body>\n  <nav class="docs-menu">\n    <a href="/view?file=guide.pdf">guide.pdf</a>\n    <a href="/view?file=policy.pdf">policy.pdf</a>\n  </nav>\n  <main class="viewer" data-file="${st.lfiFile}">\n    <!-- ${st.safe ? 'Allowlist check enabled' : 'PHP: echo file_get_contents("/var/www/html/uploads/" . $_GET["file"]);'} -->\n  </main>\n</body>\n</html>`;
+            }
+
+            const consoleLines = [];
+            if (stCode >= 500) consoleLines.push({ cls: 'text-rose-400', msg: `✖ Request ${out.url} ${stCode} (Internal Server Error)` });
+            else if (stCode === 401 || stCode === 400) consoleLines.push({ cls: 'text-amber-300', msg: `▲ ${out.url} returned HTTP ${stCode}` });
+            else consoleLines.push({ cls: 'text-slate-300', msg: `ℹ Loaded ${out.url} (${out.ms} ms)` });
+
+            if (st.mode === 'sqli' && out.ms > 2000) {
+                consoleLines.push({ cls: 'text-amber-300', msg: `⏱ [Timing Warning] Request took ${out.ms} ms (> 2000ms — possible Time-based Blind SQLi!)` });
+            }
+            if (st.mode === 'xss' && st.submitted && /(<script|onerror|onload|javascript:)/i.test(st.xssQ)) {
+                if (st.safe) consoleLines.push({ cls: 'text-emerald-300', msg: `🛡️ [CSP / Encoder] Blocked inline script & escaped HTML entities.` });
+                else consoleLines.push({ cls: 'text-rose-400', msg: `🚨 [XSS Triggered] alert("session=eyJhbGciOiJIUzI1NiJ9.admin_cookie_leaked")` });
+            }
+            if (st.mode === 'lfi' && !st.safe && /(\.\.\/|\/etc\/passwd)/i.test(st.lfiFile)) {
+                consoleLines.push({ cls: 'text-rose-400', msg: `🚨 [LFI] Response contains /etc/passwd entries (root:x:0:0)` });
+            }
+
+            const cookies = [
+                { name: 'session', value: 'eyJhbGciOiJIUzI1NiJ9.admin_token', domain: st.mode === 'sqli' ? 'shop.netlab.local' : st.mode === 'xss' ? 'portal.netlab.local' : 'docs.netlab.local', httpOnly: st.safe, sameSite: st.safe ? 'Strict' : 'None' },
+                { name: 'csrf_token', value: '9f84a2c1e0b7', domain: 'netlab.local', httpOnly: false, sameSite: 'Lax' }
+            ];
+            return { elementsHtml, consoleLines, cookies };
+        }
+
+        function recordNetwork(st) {
+            const out = APPS[st.mode].evalState(st);
+            const stCode = Number(out.status.split(' ')[0]) || 200;
+            const method = st.mode === 'sqli' ? 'POST' : 'GET';
+            const name = st.mode === 'sqli' ? '/api/login' : st.mode === 'xss' ? `/search?q=${st.xssQ}` : `/view?file=${st.lfiFile}`;
+            const respBody = out.statusCls === 'bad'
+                ? (st.mode === 'sqli' && out.ms < 1000 && st.sqliUser.includes("'") && !/or\s+1=1/i.test(st.sqliUser)
+                    ? `Fatal error: mysqli_sql_exception: SQL syntax error near '''`
+                    : st.mode === 'sqli' && /or\s+1=1/i.test(st.sqliUser)
+                        ? `{"ok":true,"user":"admin","role":"SUPERADMIN","token":"eyJ..."}`
+                        : st.mode === 'lfi'
+                            ? `root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33:...`
+                            : `HTTP ${stCode} — ${out.status}`)
+                : `HTTP ${stCode} (${out.status})`;
+            st.netLog.unshift({ method, name, status: stCode, ms: out.ms, size: (respBody.length + 180) + ' B', reqHeaders: out.req, respBody });
+            if (st.netLog.length > 10) st.netLog.pop();
+            st.selNetIdx = 0;
+        }
 
         function render() {
             const app = APPS[state.mode];
@@ -479,6 +537,67 @@
                         <div class="text-sky-100"><b>💡 ${esc(h.title)}:</b> ${esc(h.text)}</div>
                         <button type="button" class="btn-secondary text-[11px] py-0.5 px-2 shrink-0" data-ow-try="${i}">⚡ Thử nhanh</button>
                     </div>`).join('')}</div>` : '';
+
+            const dt = buildDevtoolsData(state, out);
+            const selNet = state.netLog[state.selNetIdx] || null;
+            const devtoolsHtml = state.devtoolsOpen ? `
+            <div class="border-t-2 border-cyan-500/40 bg-[#080d18]">
+                <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 bg-slate-900/95 border-b border-slate-800">
+                    <div class="flex flex-wrap items-center gap-1">
+                        <span class="text-[10.5px] font-mono text-slate-500 mr-1">F12 DevTools:</span>
+                        <button type="button" class="text-[11px] px-2.5 py-0.5 rounded font-mono font-bold ${state.dtTab === 'elements' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50' : 'text-slate-400 hover:text-slate-200'}" data-ow-dt="elements">&lt;/&gt; Elements</button>
+                        <button type="button" class="text-[11px] px-2.5 py-0.5 rounded font-mono font-bold ${state.dtTab === 'network' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50' : 'text-slate-400 hover:text-slate-200'}" data-ow-dt="network">🌐 Network (${state.netLog.length})</button>
+                        <button type="button" class="text-[11px] px-2.5 py-0.5 rounded font-mono font-bold ${state.dtTab === 'console' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50' : 'text-slate-400 hover:text-slate-200'}" data-ow-dt="console">⌨️ Console</button>
+                        <button type="button" class="text-[11px] px-2.5 py-0.5 rounded font-mono font-bold ${state.dtTab === 'cookies' ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/50' : 'text-slate-400 hover:text-slate-200'}" data-ow-dt="cookies">🍪 Application</button>
+                    </div>
+                    ${state.dtTab === 'network' && state.netLog.length ? `<button type="button" class="text-[10.5px] text-slate-400 hover:text-rose-300 font-mono" data-ow-act="clear-net">🚫 Clear</button>` : ''}
+                </div>
+                <div class="p-3">
+                    ${state.dtTab === 'elements' ? `
+                        <pre class="text-[11px] font-mono text-sky-200 overflow-x-auto leading-relaxed whitespace-pre-wrap">${esc(dt.elementsHtml)}</pre>
+                    ` : state.dtTab === 'network' ? (state.netLog.length ? `
+                        <div class="grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-2.5">
+                            <div class="rounded-lg border border-slate-800 overflow-hidden max-h-[175px] overflow-y-auto">
+                                <table class="w-full text-[11px] font-mono ddos-pkt-tbl">
+                                    <thead class="bg-slate-900 text-slate-400 text-left"><tr><th>Method</th><th>Name</th><th>Status</th><th class="text-right">Time</th></tr></thead>
+                                    <tbody>
+                                        ${state.netLog.map((r, i) => `<tr class="cursor-pointer ${i === state.selNetIdx ? 'bg-cyan-500/20 text-white' : 'hover:bg-slate-900/70 text-slate-300'}" data-ow-net="${i}">
+                                            <td class="font-bold text-cyan-300">${r.method}</td>
+                                            <td class="truncate max-w-[160px]">${esc(r.name)}</td>
+                                            <td class="font-bold ${r.status >= 500 ? 'text-rose-400' : r.status >= 400 ? 'text-amber-300' : 'text-emerald-300'}">${r.status}</td>
+                                            <td class="text-right ${r.ms > 2000 ? 'text-amber-300 font-bold' : ''}">${r.ms}ms</td>
+                                        </tr>`).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                            ${selNet ? `<div class="rounded-lg border border-slate-800 bg-slate-950/90 p-2.5 font-mono text-[11px] space-y-1.5 overflow-x-auto">
+                                <div class="text-cyan-300 font-bold">Request Payload &amp; Headers:</div>
+                                <pre class="text-slate-300 whitespace-pre-wrap break-all">${esc(selNet.reqHeaders)}</pre>
+                                <div class="text-amber-300 font-bold pt-1 border-t border-slate-800">Response Preview (${selNet.size}):</div>
+                                <pre class="text-emerald-300 whitespace-pre-wrap break-all">${esc(selNet.respBody)}</pre>
+                            </div>` : ''}
+                        </div>
+                    ` : `<div class="text-xs font-mono text-slate-500 py-2">Chưa có request nào. Hãy bấm <b>Đăng nhập</b>, <b>Tìm</b> hoặc <b>Go ↵</b> trên trang web để bắt gói tin trong tab Network!</div>`)
+                    : state.dtTab === 'console' ? `
+                        <div class="space-y-1 font-mono text-[11.5px]">
+                            ${dt.consoleLines.map((l) => `<div class="${l.cls}">${esc(l.msg)}</div>`).join('')}
+                        </div>
+                    ` : `
+                        <div class="overflow-x-auto rounded-lg border border-slate-800">
+                            <table class="w-full text-[11px] font-mono ddos-pkt-tbl">
+                                <thead class="bg-slate-900 text-slate-400 text-left"><tr><th>Cookie Name</th><th>Value</th><th>Domain</th><th>HttpOnly</th><th>SameSite</th></tr></thead>
+                                <tbody>${dt.cookies.map((c) => `<tr class="text-slate-200">
+                                    <td class="font-bold text-cyan-300">${c.name}</td>
+                                    <td class="text-amber-200">${c.value}</td>
+                                    <td class="text-slate-400">${c.domain}</td>
+                                    <td class="${c.httpOnly ? 'text-emerald-300 font-bold' : 'text-rose-400 font-bold'}">${c.httpOnly ? '✔ Yes (An toàn)' : '✗ No (JS đọc được!)'}</td>
+                                    <td>${c.sameSite}</td>
+                                </tr>`).join('')}</tbody>
+                            </table>
+                        </div>
+                    `}
+                </div>
+            </div>` : '';
 
             container.innerHTML = `
             <div class="rounded-2xl border border-violet-500/35 bg-slate-950/80 p-4 space-y-3">
@@ -514,6 +633,7 @@
                         ${urlBarHtml}
                         <span class="text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${stBadge}">${esc(out.status)}</span>
                         <span class="text-[11px] font-mono ${out.ms > 2000 ? 'text-amber-300 font-bold' : 'text-slate-400'}">⏱ ${out.ms} ms</span>
+                        <button type="button" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded border ${state.devtoolsOpen ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400/60' : 'bg-slate-800 text-slate-300 border-slate-700 hover:border-cyan-500'}" data-ow-act="toggle-dt" title="Mở/Đóng bảng F12 DevTools (Elements, Network, Console, Cookies)">🛠️ F12</button>
                     </div>
                     <div class="p-4 space-y-3">
                         ${out.pageHtml}
@@ -521,6 +641,7 @@
                             ${esc(out.feedback)}
                         </div>
                     </div>
+                    ${devtoolsHtml}
                 </div>
 
                 <!-- Guided Hints Bar -->
@@ -584,6 +705,7 @@
                 if (subBtn) {
                     syncInputsFromDom();
                     state.submitted = true;
+                    recordNetwork(state);
                     render();
                     return;
                 }
@@ -596,6 +718,7 @@
                 const docBtn = e.target.closest('[data-ow-doc]');
                 if (docBtn) {
                     state.lfiFile = docBtn.dataset.owDoc;
+                    recordNetwork(state);
                     render();
                     return;
                 }
@@ -606,6 +729,19 @@
                     if (state.mode === 'sqli') { state.sqliUser = val; state.submitted = true; }
                     else if (state.mode === 'xss') { state.xssQ = val; state.submitted = true; }
                     else if (state.mode === 'lfi') { state.lfiFile = val; }
+                    recordNetwork(state);
+                    render();
+                    return;
+                }
+                const dtBtn = e.target.closest('[data-ow-dt]');
+                if (dtBtn) {
+                    state.dtTab = dtBtn.dataset.owDt;
+                    render();
+                    return;
+                }
+                const netRow = e.target.closest('[data-ow-net]');
+                if (netRow) {
+                    state.selNetIdx = Number(netRow.dataset.owNet);
                     render();
                     return;
                 }
@@ -616,12 +752,15 @@
                     if (a === 'next-hint') { state.hintLevel = Math.min(APPS[state.mode].hints.length, state.hintLevel + 1); render(); }
                     if (a === 'hide-hints') { state.hintLevel = 0; render(); }
                     if (a === 'toggle-src') { syncInputsFromDom(); state.showSource = !state.showSource; render(); }
+                    if (a === 'toggle-dt') { syncInputsFromDom(); state.devtoolsOpen = !state.devtoolsOpen; render(); }
+                    if (a === 'clear-net') { state.netLog = []; state.selNetIdx = 0; render(); }
                 }
             });
             container.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter' && e.target && (e.target.id === 'ow-sqli-u' || e.target.id === 'ow-sqli-p' || e.target.id === 'ow-xss-q' || e.target.id === 'ow-lfi-in')) {
                     syncInputsFromDom();
                     state.submitted = true;
+                    recordNetwork(state);
                     render();
                 }
             });
