@@ -31,6 +31,9 @@
     let IDX = null;
     let observer = null;
     let pomoTimer = null;
+    let pomoRingTimer = null;
+    let pomoTitleTimer = null;
+    let pomoOrigTitle = null;
 
     const S = () => {
         if (!st) { try { st = JSON.parse(localStorage.getItem(LS)) || {}; } catch { st = {}; } }
@@ -115,32 +118,172 @@
         if (b) b.innerHTML = on ? '✕ Thoát tập trung' : '🎯 Tập trung';
     }
     const fmt = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; };
+    function stopPomoAlarm() {
+        if (pomoRingTimer) { clearInterval(pomoRingTimer); pomoRingTimer = null; }
+        if (pomoTitleTimer) { clearInterval(pomoTitleTimer); pomoTitleTimer = null; }
+        if (pomoOrigTitle !== null) { document.title = pomoOrigTitle; pomoOrigTitle = null; }
+        const old = document.getElementById('p-pomo-alert');
+        if (old) old.remove();
+    }
+    function startTitleFlash(flashText) {
+        if (pomoTitleTimer) clearInterval(pomoTitleTimer);
+        if (pomoOrigTitle === null) pomoOrigTitle = document.title;
+        let on = true;
+        document.title = flashText;
+        pomoTitleTimer = setInterval(() => {
+            on = !on;
+            document.title = on ? flashText : pomoOrigTitle;
+        }, 1000);
+    }
+    function playPomoSound(kind) {
+        try {
+            if (window.soundManager) {
+                if (kind === 'break-end' && typeof window.soundManager.playBreakEnd === 'function') {
+                    window.soundManager.playBreakEnd();
+                } else if (kind === 'break-start' && typeof window.soundManager.playBreakStart === 'function') {
+                    window.soundManager.playBreakStart();
+                } else if (typeof window.soundManager.playAlarm === 'function') {
+                    window.soundManager.playAlarm();
+                }
+            }
+        } catch {}
+    }
+    function showPomoModal(kind) {
+        stopPomoAlarm();
+        const isEnd = kind === 'break-end';
+        const title = isEnd ? '⏰ Hết 5 phút giải lao!' : '☕ Hết 25 phút tập trung!';
+        const desc = isEnd
+            ? 'Đã đến lúc quay lại phiên học tiếp theo. Hãy thử tự nhớ lại 1–2 ý chính vừa học trước khi đọc tiếp.'
+            : 'Bộ đếm nghỉ giải lao 05:00 đã tự động bắt đầu. Hãy đứng dậy, uống nước, nhìn ra xa — hết 5 phút hệ thống sẽ đổ chuông gọi bạn quay lại.';
+        const flashTitle = isEnd ? '⏰ HẾT 5P GIẢI LAO! • NETLAB' : '☕ NGHỈ 5 PHÚT! • NETLAB';
+        const mutedNote = (window.soundManager && window.soundManager.muted)
+            ? '<div class="text-[11px] text-amber-300/90 mt-2">🔇 Âm thanh đang tắt (Mute) — bật lại loa trên thanh điều hướng nếu muốn nghe chuông.</div>'
+            : '';
+
+        // 1) Phát tiếng kêu chuông báo (hết 5p giải lao lặp tối đa 4 hồi đến khi tắt)
+        playPomoSound(kind);
+        if (isEnd) {
+            let rings = 1;
+            pomoRingTimer = setInterval(() => {
+                if (rings >= 4) { clearInterval(pomoRingTimer); pomoRingTimer = null; return; }
+                rings++;
+                playPomoSound('break-end');
+            }, 3500);
+        }
+
+        // 2) Nhấp nháy tiêu đề tab
+        startTitleFlash(flashTitle);
+
+        // 3) Thông báo hệ thống (Desktop Notification) khi đã được cấp quyền
+        try {
+            if ('Notification' in window && Notification.permission === 'granted') {
+                const n = new Notification(title, {
+                    body: desc,
+                    icon: 'assets/favicon-32.png',
+                    tag: 'netlab-pomodoro',
+                    requireInteraction: isEnd,
+                });
+                n.onclick = () => { window.focus(); n.close(); };
+            }
+        } catch {}
+
+        // 4) Hộp thông báo nổi bật trên màn hình (không tự biến mất)
+        const box = document.createElement('div');
+        box.id = 'p-pomo-alert';
+        box.setAttribute('role', 'alertdialog');
+        box.setAttribute('aria-live', 'assertive');
+        box.className = 'fixed inset-0 z-[9998] flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm';
+        box.innerHTML = `<div class="w-full max-w-md rounded-2xl border ${isEnd ? 'border-amber-400/60 shadow-[0_0_40px_rgba(251,191,36,0.28)]' : 'border-emerald-400/50 shadow-[0_0_35px_rgba(52,211,153,0.22)]'} bg-slate-900/95 p-5 text-slate-100">
+            <div class="flex items-start gap-3">
+                <div class="text-3xl leading-none select-none animate-bounce">${isEnd ? '⏰' : '☕'}</div>
+                <div class="flex-1 min-w-0">
+                    <h3 class="text-base font-extrabold ${isEnd ? 'text-amber-300' : 'text-emerald-300'}">${title}</h3>
+                    <p class="text-xs leading-relaxed text-slate-300 mt-1.5">${desc}</p>
+                    ${mutedNote}
+                </div>
+            </div>
+            <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
+                ${isEnd
+                    ? `<button type="button" data-pomo-act="start-focus" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 transition">🍅 Bắt đầu 25p mới</button>
+                       <button type="button" data-pomo-act="start-break" class="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition">☕ Nghỉ thêm 5p</button>
+                       <button type="button" data-pomo-act="dismiss" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">🔕 Tắt chuông & Đóng</button>`
+                    : `<button type="button" data-pomo-act="dismiss" class="px-3.5 py-2 rounded-lg text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition">✓ Đã hiểu (đang đếm 5p)</button>
+                       <button type="button" data-pomo-act="start-focus" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">⏭ Học tiếp 25p</button>`}
+            </div>
+        </div>`;
+        box.addEventListener('click', (ev) => {
+            const btn = ev.target.closest('[data-pomo-act]');
+            if (!btn) {
+                if (ev.target === box) stopPomoAlarm();
+                return;
+            }
+            const a = btn.getAttribute('data-pomo-act');
+            stopPomoAlarm();
+            if (a === 'start-focus') startPomoPhase('focus');
+            else if (a === 'start-break') startPomoPhase('break');
+        });
+        document.body.appendChild(box);
+    }
+    function startPomoPhase(phase) {
+        if (window.soundManager) window.soundManager.init();
+        S().pomo = { phase, endAt: Date.now() + (phase === 'break' ? POMO_BREAK : POMO_FOCUS) };
+        save();
+        if (!pomoTimer) pomoTimer = setInterval(pomoTick, 1000);
+        pomoTick();
+    }
     function pomoTick() {
         const p = S().pomo;
         const el = document.getElementById('p-pomo');
-        if (!p) { if (el) el.textContent = '🍅 25:00'; clearInterval(pomoTimer); pomoTimer = null; return; }
+        if (!p) {
+            if (el) {
+                el.textContent = '🍅 25:00';
+                el.classList.remove('border-emerald-500/60', 'text-emerald-300', 'border-amber-500/60', 'text-amber-300');
+            }
+            clearInterval(pomoTimer); pomoTimer = null;
+            return;
+        }
         const left = p.endAt - Date.now();
         if (left <= 0) {
             if (p.phase === 'focus') {
                 S().pomo = { phase: 'break', endAt: Date.now() + POMO_BREAK };
-                X().toast('🍅 Hết 25 phút tập trung. Nghỉ 5 phút: đứng dậy, nhìn ra xa – đừng lướt mạng xã hội.', 'ok');
+                X().toast('🍅 Hết 25 phút tập trung — bắt đầu nghỉ giải lao 5 phút!', 'ok');
+                save();
+                showPomoModal('break-start');
             } else {
                 S().pomo = null;
-                X().toast('⏰ Hết giờ nghỉ – quay lại học. Bắt đầu bằng việc tự nhớ lại điều vừa học trước khi đọc tiếp.', 'info');
+                X().toast('⏰ Hết 5 phút giải lao — quay lại học thôi!', 'info');
+                save();
+                showPomoModal('break-end');
             }
-            save();
             return pomoTick();
         }
-        if (el) el.textContent = `${p.phase === 'focus' ? '🍅' : '☕'} ${fmt(left)}`;
+        if (el) {
+            el.textContent = `${p.phase === 'focus' ? '🍅' : '☕'} ${fmt(left)}`;
+            el.classList.toggle('border-emerald-500/60', p.phase === 'break');
+            el.classList.toggle('text-emerald-300', p.phase === 'break');
+            el.classList.toggle('border-amber-500/60', p.phase === 'focus');
+            el.classList.toggle('text-amber-300', p.phase === 'focus');
+        }
     }
     function pomoToggle() {
-        S().pomo = S().pomo ? null : { phase: 'focus', endAt: Date.now() + POMO_FOCUS };
-        save();
-        if (S().pomo && !pomoTimer) pomoTimer = setInterval(pomoTick, 1000);
-        pomoTick();
+        stopPomoAlarm();
+        if (S().pomo) {
+            S().pomo = null;
+            save();
+            pomoTick();
+            return;
+        }
+        // Mở khóa AudioContext & xin quyền Desktop Notification ngay lúc người dùng bấm bắt đầu
+        if (window.soundManager) window.soundManager.init();
+        try {
+            if ('Notification' in window && Notification.permission === 'default') {
+                Notification.requestPermission().catch(() => {});
+            }
+        } catch {}
+        startPomoPhase('focus');
     }
     function headerTools() {
-        return `<button id="p-pomo" class="btn-secondary text-xs py-1.5 px-2.5 font-mono" data-action="p-pomo" title="Pomodoro: 25 phút tập trung / 5 phút nghỉ">🍅 25:00</button>
+        return `<button id="p-pomo" class="btn-secondary text-xs py-1.5 px-2.5 font-mono" data-action="p-pomo" title="Pomodoro: 25 phút tập trung / 5 phút giải lao (có chuông & thông báo khi hết giờ)">🍅 25:00</button>
             <button id="p-focus-btn" class="btn-secondary text-xs py-1.5 px-2.5" data-action="p-focus" title="Ẩn điều hướng & nền chuyển động, làm mờ phần không đọc (Esc để thoát)">${S().focus ? '✕ Thoát tập trung' : '🎯 Tập trung'}</button>`;
     }
     function spotlight() {
@@ -530,7 +673,10 @@ _OUT = json.dumps(_R, ensure_ascii=False)
             if (d.dataset && d.dataset.stage) { S().open['stage' + d.dataset.stage] = d.open; save(); }
         }, true);
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && document.body.classList.contains('vcs-focus')) { S().focus = false; save(); setFocus(false); }
+            if (e.key === 'Escape') {
+                if (document.getElementById('p-pomo-alert')) { stopPomoAlarm(); return; }
+                if (document.body.classList.contains('vcs-focus')) { S().focus = false; save(); setFocus(false); }
+            }
         });
         if (S().pomo) pomoTimer = setInterval(pomoTick, 1000);
     }

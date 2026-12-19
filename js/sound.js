@@ -230,6 +230,31 @@ class SoundManager {
         this.playTone(130, 'sawtooth', 0.3, 0.2);
         this.playTone(110, 'sawtooth', 0.3, 0.2, 0.1);
     }
+
+    // Chuông dịu nhẹ báo hết 25p tập trung -> bắt đầu 5p giải lao
+    playBreakStart() {
+        if (this.muted) return;
+        this.init();
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        notes.forEach((f, idx) => {
+            this.playTone(f, 'sine', 0.35, 0.16, idx * 0.12);
+            this.playTone(f * 2, 'triangle', 0.25, 0.05, idx * 0.12);
+        });
+    }
+
+    // Chuông báo rõ ràng khi hết 5 phút giải lao -> quay lại học
+    playBreakEnd() {
+        if (this.muted) return;
+        this.init();
+        const ring = (offset) => {
+            this.playTone(880, 'triangle', 0.18, 0.22, offset);
+            this.playTone(1174.66, 'sine', 0.2, 0.22, offset + 0.14);
+            this.playTone(1318.51, 'triangle', 0.38, 0.24, offset + 0.28);
+            this.playTone(1760, 'sine', 0.22, 0.08, offset + 0.28);
+        };
+        ring(0);
+        ring(0.62);
+    }
 }
 
 window.soundManager = new SoundManager();
