@@ -39,6 +39,10 @@ Mỗi khi xây mới hoặc mở rộng bất kỳ Simulator/chủ đề nào, *
 2. **Xây dựng Simulator thực chiến:** Đảm bảo người học tự thực hành được mọi cơ chế vừa đọc ở phần lý thuyết.
 3. **Bổ sung Câu hỏi Trắc nghiệm ôn tập:**
    - Thêm tối thiểu **2 câu MCQ** cho mỗi lỗ hổng/chủ đề mới (gồm ít nhất **1 câu `TH`** nắm bản chất/dấu hiệu nhận biết + **1 câu `VD`/`VDC`** xử lý tình huống log, mã nguồn hoặc phòng chống).
+   - **Cấm chèn giải thích / lộ đáp án ngay trong phương án chọn (*No-Spoiler Options*):**
+     - **Tuyệt đối KHÔNG** ghi thêm chú thích giải thích nghĩa hoặc mô tả chức năng trong ngoặc đơn `(...)` hay nối phía sau đáp án (ví dụ cấm viết `/etc/passwd (thông tin tài khoản)`, `IEEE 802.1Q (VLAN Tagging)`, `chmod +x audit.sh (cấp quyền chạy)`, `ip.src == 10.10.1.5 (lọc IP nguồn)`), vì như vậy là giải thích và tiết lộ luôn lời giải ngay trên lựa chọn.
+     - Mỗi phương án chỉ chứa thuật ngữ, lệnh, đường dẫn, header, mã lỗi hoặc mệnh đề trả lời thuần túy; toàn bộ phần giải nghĩa phải nằm trong **`Tư duy giải`**.
+     - Khi cần cân bằng độ dài giữa các đáp án để đạt `MAX_RATIO ≤ 1.6`, chỉ dùng tiền tố trung tính đồng nhất (như `Lệnh ...`, `Tệp ...`, `Header ...`, `Địa chỉ ...`, `Thiết bị ...`), tuyệt đối không độn chữ giải thích.
    - **Chuẩn viết `Tư duy giải` (bắt buộc):** Mỗi câu hỏi phải nêu đủ 2 ý:
      - **Vì sao đáp án đúng:** Giải thích rõ bản chất/cơ chế/nguyên lý khiến đáp án đó đúng.
      - **Các đáp án còn lại sai ở đâu / thuộc loại lý thuyết nào:** Chỉ rõ từng phương án nhiễu sai về kỹ thuật ở điểm nào hoặc thực chất thuộc nhóm lỗ hổng/tầng mạng/cơ chế khác nào để người học biết cách loại trừ.
