@@ -7,7 +7,7 @@
     'use strict';
 
     const DATA_SRC = 'js/vcs_exam_data.js?v=20261216_exp2';
-    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261219_exp2';
+    const PRACTICE_SRC = 'js/vcs_practice_data.js?v=20261219_exp3';
     const TEXTS = {}; // văn bản cho trình xem/lọc ngoài đề (bộ luyện tập)
     const LS_STATE = 'vcs_exam_state_v1:';
     const LS_HIST = 'vcs_exam_history_v1';
