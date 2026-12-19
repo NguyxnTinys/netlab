@@ -13,6 +13,22 @@
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    // Safely render benign HTML formatting tags inside the XSS simulator so <b>, <i>, <u>, <h1>, <mark>, <s>...
+    // actually render as real HTML (never executing real JS on the host page).
+    const SAFE_HTML_TAGS = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'del', 'mark', 'h1', 'h2', 'h3', 'code', 'small', 'sup', 'sub', 'br']);
+    function renderSafeHtmlPreview(raw) {
+        const escaped = esc(raw);
+        return escaped.replace(/&lt;(\/?)([a-z0-9]+)(?:\s[^&]*?)?(\/?)&gt;/gi, (m, slash, tag, selfClose) => {
+            const t = tag.toLowerCase();
+            if (!SAFE_HTML_TAGS.has(t)) return m;
+            if (t === 'h1') return slash ? '</span>' : '<span class="text-xl font-extrabold text-amber-300">';
+            if (t === 'h2') return slash ? '</span>' : '<span class="text-lg font-bold text-amber-300">';
+            if (t === 'h3') return slash ? '</span>' : '<span class="text-base font-bold text-amber-300">';
+            if (t === 'mark') return slash ? '</mark>' : '<mark class="bg-amber-400/30 text-amber-200 px-1 rounded">';
+            return `<${slash}${t}${selfClose && t === 'br' ? '/' : ''}>`;
+        });
+    }
+
     function b64url(obj) {
         try {
             return btoa(unescape(encodeURIComponent(JSON.stringify(obj)))).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_');
@@ -109,16 +125,16 @@
         xss: {
             label: '⚡ XSS', badge: 'A03',
             defenseName: 'Output Encoding + HttpOnly + CSP',
-            missions: ['Kiểm tra phản xạ', 'Render thẻ <b>', 'Thực thi JS (Alert)'],
+            missions: ['Kiểm tra phản xạ', 'Render thẻ HTML', 'Thực thi JS (Alert)'],
             hints: [
                 { title: 'Gợi ý 1 · Dò phản xạ (Canary)', text: 'Tìm chuỗi netlab123 rồi mở tab Elements trong F12 xem nó có in thẳng ra HTML không.', tryVal: 'netlab123' },
-                { title: 'Gợi ý 2 · Dò ký tự HTML (< >)', text: 'Thử tìm <b>IN_DAM</b> để kiểm tra xem trình duyệt có render in đậm thật không.', tryVal: '<b>IN_DAM</b>' },
-                { title: 'Gợi ý 3 · Thực thi JS PoC', text: 'Nhập <img src=x onerror=alert(document.cookie)> để kích hoạt hộp thoại lấy cookie.', tryVal: '<img src=x onerror=alert(document.cookie)>' }
+                { title: 'Gợi ý 2 · Dò ký tự HTML (< >)', text: 'Thử chèn bất kỳ thẻ HTML nào như <i>nghiêng</i>, <b>đậm</b>, <u>gạch chân</u>, <h1>to</h1> để xem trình duyệt có render thật không.', tryVal: '<i>IN_NGHIENG</i>' },
+                { title: 'Gợi ý 3 · Thực thi JS PoC', text: 'Nhập <img src=x onerror=alert(document.cookie)> (hoặc <svg onload=alert(1)>, <script>alert(1)</script>) để kích hoạt JS.', tryVal: '<img src=x onerror=alert(document.cookie)>' }
             ],
             evalState(st) {
                 const q = st.xssQ || '';
-                const isHtml = /<[a-z!/]/i.test(q);
-                const isJs = /(<script|onerror|onload|javascript:)/i.test(q);
+                const isHtml = /<\/?[a-z][a-z0-9]*[\s/>]/i.test(q);
+                const isJs = /(<script|on[a-z]+\s*=|javascript:)/i.test(q);
                 const isAtk = isHtml || isJs;
                 let status = '200 OK', statusCls = 'ok', ms = 28;
                 const url = `https://portal.netlab.local/search${q ? '?q=' + q : ''}`;
@@ -141,11 +157,13 @@
                         feedback = '🎉 PWNED! Mã JS chạy ngay trong trình duyệt nạn nhân và đọc được document.cookie!';
                     } else if (isHtml) {
                         status = '200 OK (HTML Injected!)'; statusCls = 'bad';
-                        resBox = `<div class="p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/50 text-xs">Kết quả cho: <b class="text-amber-300 underline">${esc(q.replace(/<[^>]+>/g, '') || 'IN_DAM')}</b></div>`;
-                        feedback = '🎯 Thẻ HTML không bị escape nên trình duyệt render in đậm thật ⇒ dính XSS!';
+                        const tagMatch = q.match(/<([a-z][a-z0-9]*)/i);
+                        const tagLabel = tagMatch ? `<${tagMatch[1].toLowerCase()}>` : 'HTML';
+                        resBox = `<div class="p-2.5 rounded-lg bg-amber-950/30 border border-amber-500/50 text-xs text-slate-200">Kết quả cho: <span class="text-amber-200">${renderSafeHtmlPreview(q)}</span></div>`;
+                        feedback = `🎯 Thẻ ${tagLabel} không bị escape nên trình duyệt đã render trực tiếp thành HTML thật ⇒ dính HTML Injection / XSS!`;
                     } else {
                         resBox = `<div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800 text-xs">Không thấy bài nào cho: <span class="text-cyan-300">${esc(q)}</span></div>`;
-                        feedback = '🔍 Chuỗi phản xạ trực tiếp ra HTML. Hãy thử chèn thẻ <b>!';
+                        feedback = '🔍 Chuỗi phản xạ trực tiếp ra HTML. Hãy thử chèn thẻ HTML như <i>, <b>, <u>, <h1>!';
                     }
                 }
                 const pageHtml = `<div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-700 space-y-2.5">
