@@ -549,6 +549,7 @@
         const dateStr = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         pushHist({
             date: dateStr,
+            submittedAt: now.getTime(),
             mode: state.mode,
             usedSec,
             correct: res.correct,
@@ -557,6 +558,9 @@
             tierLabel: res.tier.label,
             badge: res.tier.badge
         });
+        if (window.NetlabActivity && window.NetlabActivity.record) {
+            window.NetlabActivity.record('logic', 1);
+        }
 
         renderExam();
         window.scrollTo({ top: 0, behavior: 'smooth' });

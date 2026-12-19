@@ -2210,8 +2210,12 @@ Cú pháp cờ: FLAG{next_hop_<chữ_cái>_prefix_<số_bit>}
         if (isCorrect) {
             // Correct Flag
             if (window.soundManager) window.soundManager.playFlagCaptured();
+            const isNewSolve = !this.solvedFlags.has(c.id);
             this.solvedFlags.add(c.id);
             localStorage.setItem('mmt_ctf_solved', JSON.stringify(Array.from(this.solvedFlags)));
+            if (isNewSolve && window.NetlabActivity && window.NetlabActivity.record) {
+                window.NetlabActivity.record('ctf', 1);
+            }
 
             this.ui.statusBox.className = "p-3 rounded-xl bg-emerald-950/80 border border-emerald-500 text-emerald-300 font-bold text-center text-xs sm:text-sm";
             this.ui.statusBox.innerHTML = `🎉 CHÍNH XÁC! CỜ ĐÃ ĐƯỢC GIẢI MÃ THÀNH CÔNG! (+${c.points} Điểm)`;

@@ -488,6 +488,9 @@ class QuizEngine {
             lastSeen: Date.now()
         };
         this.saveMemory(mem);
+        if (window.NetlabActivity && window.NetlabActivity.record) {
+            window.NetlabActivity.record('quiz', 1);
+        }
     }
 
     resetSubjectMemory() {
