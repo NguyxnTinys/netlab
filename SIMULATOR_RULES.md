@@ -39,6 +39,9 @@ Mỗi khi xây mới hoặc mở rộng bất kỳ Simulator/chủ đề nào, *
 2. **Xây dựng Simulator thực chiến:** Đảm bảo người học tự thực hành được mọi cơ chế vừa đọc ở phần lý thuyết.
 3. **Bổ sung Câu hỏi Trắc nghiệm ôn tập:**
    - Thêm tối thiểu **2 câu MCQ** cho mỗi lỗ hổng/chủ đề mới (gồm ít nhất **1 câu `TH`** nắm bản chất/dấu hiệu nhận biết + **1 câu `VD`/`VDC`** xử lý tình huống log, mã nguồn hoặc phòng chống).
+   - **Chuẩn viết `Tư duy giải` (bắt buộc):** Mỗi câu hỏi phải nêu đủ 2 ý:
+     - **Vì sao đáp án đúng:** Giải thích rõ bản chất/cơ chế/nguyên lý khiến đáp án đó đúng.
+     - **Các đáp án còn lại sai ở đâu / thuộc loại lý thuyết nào:** Chỉ rõ từng phương án nhiễu sai về kỹ thuật ở điểm nào hoặc thực chất thuộc nhóm lỗ hổng/tầng mạng/cơ chế khác nào để người học biết cách loại trừ.
    - **Cân bằng độ dài đáp án:** Tỷ lệ độ dài phương án dài nhất / ngắn nhất phải **≤ 1.6×** (theo kiểm tra tự động `MAX_RATIO` của `tools/vcs/practice.py`).
    - Sau khi sửa `tools/vcs/*.py`, bắt buộc chạy `python3 tools/vcs/build_vcs_exam.py | tail -n 5` và bump `PRACTICE_SRC` trong `js/vcs_exam.js`.
 
