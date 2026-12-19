@@ -53,7 +53,7 @@ Mỗi khi xây mới hoặc mở rộng bất kỳ Simulator/chủ đề nào, *
 ---
 
 ## 4. Khám Phá Chủ Động, Gợi Ý Từng Bước & Đa Công Cụ
-- **Gợi ý mở dần (No Spoilers):** Mặc định ẩn gợi ý, chỉ mở từng bước (*Dò dấu hiệu → Kiểm chứng → PoC*), kèm nút `⚡ Thử nhanh` tùy chọn và thanh tiến độ mục tiêu (`0/3 → 3/3`).
+- **Gợi ý mở dần & Đa dạng biến thể (No Spoilers):** Mặc định ẩn gợi ý, chỉ mở từng bước (*Dò dấu hiệu → Kiểm chứng → PoC*), mỗi bước cung cấp **nhiều nút `⚡ Thử nhanh` với nhiều kỹ thuật/biến thể payload khác nhau** (ví dụ: SQLi có `' OR 1=1 --`, `admin'#`, `UNION SELECT`, `ORDER BY`; XSS có `<i>`, `<marquee>`, `<style>`, `<img onerror>`, `<svg/onload>`, `<script>`, `<details ontoggle>`; SSRF có `127.1`, Decimal IP, AWS IMDS...) và thanh tiến độ mục tiêu (`0/3 → 3/3`).
 - **Công tắc Phòng thủ (`CHƯA VÁ ↔ ĐÃ VÁ` / `Phòng thủ: TẮT ↔ BẬT`):** Cho phép kiểm chứng ngay bản vá ở cả hai cột Red và Blue.
 - **GUI ↔ CLI Parity (mạng/PCAP):** Hỗ trợ chuyển trực tiếp giữa **🦈 Wireshark GUI**, **⌨️ tshark CLI** (kèm nút Copy lệnh) và **💻 Linux/Suricata Logs**.
 
