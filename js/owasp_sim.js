@@ -637,9 +637,19 @@
                     </button>
                 </div>
 
-                <!-- 8 Attack Selector Pills -->
-                <div class="flex flex-wrap gap-1.5">
-                    ${Object.entries(APPS).map(([k, v]) => `<button type="button" class="ddos-sc-btn ${state.mode === k ? 'active' : ''}" data-ow-mode="${k}">${v.label} <span class="text-[10px] opacity-70 font-mono">${v.badge}</span></button>`).join('')}
+                <!-- 8 Attack Selector Dropdown List -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <label for="ow-mode-sel" class="text-xs font-semibold text-slate-300 shrink-0">Chọn bài Lab OWASP:</label>
+                    <select id="ow-mode-sel" class="flex-1 min-w-[230px] max-w-md bg-slate-900 border border-cyan-500/45 rounded-lg px-3 py-1.5 text-xs font-bold text-cyan-100 focus:outline-none focus:border-cyan-300 cursor-pointer">
+                        ${Object.entries(APPS).map(([k, v], i) => {
+                            const doneAll = (state.done[k] || []).every(Boolean);
+                            return `<option value="${k}" ${state.mode === k ? 'selected' : ''}>${i + 1}. ${v.label} [${v.badge}]${doneAll ? ' ✔' : ''}</option>`;
+                        }).join('')}
+                    </select>
+                    <div class="flex items-center gap-1">
+                        <button type="button" class="btn-secondary text-xs py-1 px-2.5" data-ow-nav="-1" title="Bài lab trước">◀ Trước</button>
+                        <button type="button" class="btn-secondary text-xs py-1 px-2.5" data-ow-nav="1" title="Bài lab tiếp theo">Sau ▶</button>
+                    </div>
                 </div>
 
                 <!-- Mission Tracker -->
@@ -714,6 +724,17 @@
         if (!container.dataset.owBound) {
             container.dataset.owBound = '1';
             container.addEventListener('click', (e) => {
+                const navBtn = e.target.closest('[data-ow-nav]');
+                if (navBtn) {
+                    const keys = Object.keys(APPS);
+                    const curIdx = keys.indexOf(state.mode);
+                    const nextIdx = (curIdx + Number(navBtn.dataset.owNav) + keys.length) % keys.length;
+                    state.mode = keys[nextIdx];
+                    state.submitted = false;
+                    state.hintLevel = 0;
+                    render();
+                    return;
+                }
                 const mBtn = e.target.closest('[data-ow-mode]');
                 if (mBtn) { state.mode = mBtn.dataset.owMode; state.submitted = false; state.hintLevel = 0; render(); return; }
                 const subBtn = e.target.closest('[data-ow-submit]');
@@ -751,6 +772,14 @@
                     if (a === 'toggle-dt') { syncInputs(); state.devtoolsOpen = !state.devtoolsOpen; render(); }
                     if (a === 'clear-net') { state.netLog = []; state.selNetIdx = 0; render(); }
                     if (a === 'clear-srv') { state.serverLogs = []; render(); }
+                }
+            });
+            container.addEventListener('change', (e) => {
+                if (e.target && e.target.id === 'ow-mode-sel') {
+                    state.mode = e.target.value;
+                    state.submitted = false;
+                    state.hintLevel = 0;
+                    render();
                 }
             });
             container.addEventListener('keydown', (e) => {
